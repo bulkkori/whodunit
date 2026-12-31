@@ -304,20 +304,29 @@ $('#c_reroll').onclick = () => {
 };
 titleIn.addEventListener('focus', () => { titleIn.placeholder = ''; });
 titleIn.addEventListener('blur', () => { if (!titleIn.value) titleIn.placeholder = autoTitle(); });
+/** iOS Safari 등에서 input 포커스를 둔 채 화면이 숨겨지면 키보드/액세서리 바(^ v ✓)가 남는 현상 방지 */
+function dismissKeyboard() {
+  const a = document.activeElement as HTMLElement | null;
+  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) a.blur();
+}
+$in('#name').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $in('#name').blur(); } });
 $('#create').onclick = () => {
   if (!myName()) return nameErr(true);
+  dismissKeyboard();
   titleIdx++; titleIn.value = ''; titleIn.placeholder = autoTitle();
   creating = true; $('#c_stage').classList.remove('struct'); setCreateStep(1); render(); refreshCreatePreview();
 };
-$('#c_cancel').onclick = () => { creating = false; render(); };
+$('#c_cancel').onclick = () => { dismissKeyboard(); creating = false; render(); };
 $('#c_make').onclick = () => {
   if (maxError(maxTxt.value.trim())) return maxTxt.focus();
+  dismissKeyboard();
   startLoading($btn('#c_make'));
   const msg = { t: 'create', theme: theme(), name: myName(), token: TOKEN, opts: roomOpts(), title: titleIn.value.trim() || autoTitle(), maxPlayers } as const;
   setTimeout(() => send(msg), 600); // 로딩 표시가 보이도록 최소 0.6초(응답이 빠르면 깜빡이고 끝나 버림)
 };
 $('#practice').onclick = () => {
   if (!myName()) $in('#name').value = '탐정';
+  dismissKeyboard();
   startLoading($btn('#practice'));
   send({ t: 'create', theme: theme(), name: myName(), token: TOKEN, opts: roomOpts(), title: '연습 사건', maxPlayers: 3 });
   send({ t: 'start' }); // 남는 2자리는 봇이 자동으로
@@ -326,6 +335,7 @@ $('#join').onclick = () => {
   const c = $in('#code').value.trim().toUpperCase();
   if (!myName()) return nameErr(true);
   if (c.length !== 5) return codeErr(c ? '참여 코드는 5자리예요.' : '참여 코드를 입력해 주세요.');
+  dismissKeyboard();
   codeJoining = true; startLoading($btn('#join'));
   join(c);
 };
@@ -411,6 +421,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#wdrawe
 type Screen = 'lobby' | 'skel' | 'createbox' | 'wait' | 'pickstage' | 'game';
 let curScreen: Screen | null = null;
 function show(id: Screen) {
+  if (curScreen !== id) dismissKeyboard();
   for (const s of ['lobby', 'skel', 'createbox', 'wait', 'pickstage', 'game']) $('#' + s).hidden = s !== id;
   if (curScreen !== id) { const n = $('#' + id); n.classList.remove('enter'); void n.offsetWidth; n.classList.add('enter'); curScreen = id; }
   $('#turnbox').hidden = id !== 'game';
@@ -2394,7 +2405,9 @@ function initLobbyShowcase() {
       lobby.style.setProperty('--my', (ny * 100).toFixed(1) + '%');
       bgStage.style.transform = `translate3d(${((0.5 - nx) * 14).toFixed(1)}px, ${((0.5 - ny) * 10).toFixed(1)}px, 0) scale(1.03)`;
     });
-    setInterval(() => { if (!lobby.hidden && !paused) showSuspect(active + 1); }, 5500);
+    setInterval(() => {
+      if (!lobby.hidden && !paused && document.activeElement?.tagName !== 'INPUT') showSuspect(active + 1);
+    }, 5500);
   }
   showSuspect(1, true);
 }

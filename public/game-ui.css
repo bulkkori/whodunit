@@ -4387,3 +4387,69 @@ body:has(#game:not([hidden])) .fsel-pop li[aria-selected=true] {
   #last { display: none; }
   #notepane { grid-area: note; }
 }
+
+/* ==========================================================================
+   모바일 iOS 자동 확대 방지(≥16px) & GPU 렌더링 경량화 (버벅임 해소)
+   ========================================================================== */
+@media (pointer: coarse), (max-width: 820px) {
+  /* iOS Safari는 입력칸 글꼴이 16px 미만이면 포커스 시 페이지 전체를 자동 확대함 → 전 입력칸 16px 이상 고정 */
+  input,
+  select,
+  textarea,
+  #lobby #name,
+  #lobby .vn-nick-pill input,
+  #lobby .vn-code-box input,
+  :is(#createbox, #wait) .field > :is(input, select),
+  :is(#createbox, #wait) .tin input,
+  #note {
+    font-size: 16px !important;
+  }
+
+  /* 모바일 WebKit에서 10개 이상의 동시 backdrop-filter: blur()가 프레임 드랍의 주원인 → 고밀도 반투명 표면으로 경량화 */
+  :root,
+  :root[data-theme="dark"] {
+    --nn-glass: rgba(29, 36, 34, 0.94);
+    --nn-glass-sh: 0 8px 24px rgba(0, 0, 0, 0.34);
+  }
+  :root[data-theme="light"] {
+    --nn-glass: rgba(250, 246, 238, 0.95);
+    --nn-glass-sh: 0 8px 20px rgba(46, 34, 28, 0.11);
+  }
+  header,
+  body:has(#lobby:not([hidden])) header .logo,
+  body:has(#lobby:not([hidden])) header :is(#music, #mute, #openSettings),
+  .vn-nick-pill,
+  #lobby .vn-btn,
+  #lobby #practice,
+  .vn-caption,
+  .vn-dots,
+  #createbox.card.wide,
+  #wait.card.wide,
+  #skel.card.wide,
+  #pickstage.card,
+  #plist li,
+  #viewtog,
+  #splitctrl,
+  #notepane,
+  #hovertip,
+  #settingsDlg,
+  #dlg,
+  #createbox .cstage-tog {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  /* 모바일 로비 불필요한 GPU 필터·오버레이 제거 */
+  .vn-bg-stage { filter: none !important; will-change: auto !important; }
+  .vn-cursor-glow { display: none !important; }
+  .vn-art-wrap img { filter: none !important; }
+
+  /* 레이아웃·페인트 격리(contain)로 시트 드래그·노트 스크롤 시 보드 전체 리페인트 차단 */
+  #boardstage,
+  #notepane,
+  .memowrap,
+  #log,
+  #cardsbox {
+    contain: layout style paint;
+  }
+}

@@ -15,7 +15,7 @@
 <!-- 글꼴은 우리 서버에서(외부 글꼴 서비스로 플레이어 IP가 가지 않게): npm run fonts -->
 <link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="style.css?v=20261231b">
-<link rel="stylesheet" href="game-ui.css?v=20261231g">
+<link rel="stylesheet" href="game-ui.css?v=20261231h">
 </head>
 <body>
 <header>
@@ -55,7 +55,7 @@
         <div class="vn-nick-wrap">
           <label class="vn-nick-pill">
             <span>서명</span>
-            <input id="name" maxlength="12" placeholder="닉네임 입력" aria-describedby="name_err">
+            <input id="name" maxlength="12" placeholder="닉네임 입력" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-describedby="name_err">
             <em class="vn-nick-tag">가입 불필요</em>
           </label>
           <small id="name_err" class="ferr" role="alert" hidden>닉네임을 입력해 주세요.</small>
@@ -171,7 +171,7 @@
             </div>
             <button type="button" id="c_edit_map" class="ghost">맵 변경</button>
           </div>
-          <div class="field">방 제목 <span class="tin"><input id="c_title" maxlength="20" placeholder="" aria-label="방 제목"><button type="button" id="c_reroll" class="die-btn" title="다른 제목 추천" aria-label="다른 제목 추천" data-noicon><svg class="die-svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><defs><linearGradient id="dieBevel" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="currentColor" stop-opacity="0.22"/><stop offset="100%" stop-color="currentColor" stop-opacity="0.03"/></linearGradient></defs><rect x="2.75" y="2.75" width="18.5" height="18.5" rx="4.5" fill="url(#dieBevel)" stroke="currentColor" stroke-width="1.65"/><rect x="4.1" y="4.1" width="15.8" height="15.8" rx="3.3" fill="none" stroke="currentColor" stroke-opacity="0.22" stroke-width="0.9"/><g class="die-pips"><circle cx="8" cy="8" r="1.55" fill="currentColor"/><circle cx="16" cy="8" r="1.55" fill="currentColor"/><circle cx="12" cy="12" r="1.55" fill="currentColor"/><circle cx="8" cy="16" r="1.55" fill="currentColor"/><circle cx="16" cy="16" r="1.55" fill="currentColor"/></g></svg></button></span></div>
+          <div class="field">방 제목 <span class="tin"><input id="c_title" maxlength="20" placeholder="" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="방 제목"><button type="button" id="c_reroll" class="die-btn" title="다른 제목 추천" aria-label="다른 제목 추천" data-noicon><svg class="die-svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><defs><linearGradient id="dieBevel" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="currentColor" stop-opacity="0.22"/><stop offset="100%" stop-color="currentColor" stop-opacity="0.03"/></linearGradient></defs><rect x="2.75" y="2.75" width="18.5" height="18.5" rx="4.5" fill="url(#dieBevel)" stroke="currentColor" stroke-width="1.65"/><rect x="4.1" y="4.1" width="15.8" height="15.8" rx="3.3" fill="none" stroke="currentColor" stroke-opacity="0.22" stroke-width="0.9"/><g class="die-pips"><circle cx="8" cy="8" r="1.55" fill="currentColor"/><circle cx="16" cy="8" r="1.55" fill="currentColor"/><circle cx="12" cy="12" r="1.55" fill="currentColor"/><circle cx="8" cy="16" r="1.55" fill="currentColor"/><circle cx="16" cy="16" r="1.55" fill="currentColor"/></g></svg></button></span></div>
           <label class="field mapsel" hidden>맵 <select id="theme"></select></label>
           <div class="field">최대 인원 <small class="hint touchonly">한 번 탭하면 목록, 두 번 탭 또는 길게 누르면 직접 입력</small>
             <div class="combo" id="c_max" data-tip="한 번 탭하면 목록, 두 번 탭 또는 길게 누르면 직접 입력">

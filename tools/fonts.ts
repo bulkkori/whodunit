@@ -25,5 +25,12 @@ take(nm('@fontsource/nanum-myeongjo/700.css'), 'myeongjo');
 take(nm('@fontsource/nanum-myeongjo/800.css'), 'myeongjo');
 take(nm('@fontsource/nanum-pen-script/400.css'), 'pen');
 take(nm('@fontsource/nanum-gothic-coding/700.css'), 'coding');
+// 마루부리(Naver MaruBuri, OFL 1.1): tools/maruburi/*.woff2 → public/fonts/maruburi/
+const mbSrc = join(root, 'tools/maruburi'), mbOut = join(out, 'maruburi');
+mkdirSync(mbOut, { recursive: true });
+for (const [w, file] of [[400, 'MaruBuri-Regular.woff2'], [600, 'MaruBuri-SemiBold.woff2'], [700, 'MaruBuri-Bold.woff2'], [800, 'MaruBuri-Bold.woff2']] as const) {
+  copyFileSync(join(mbSrc, file), join(mbOut, file));
+  parts.push(`@font-face{font-family:'MaruBuri';font-style:normal;font-weight:${w};font-display:swap;src:url(./maruburi/${file}) format('woff2');}`);
+}
 writeFileSync(join(out, 'fonts.css'), parts.join('\n'));
 console.log('글꼴 복사 완료 → public/fonts/fonts.css');

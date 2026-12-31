@@ -1,6 +1,7 @@
 // 3D 보드 뷰. 3D를 처음 켤 때만 동적 import되므로(esbuild가 별도 청크로 분리) 2D 사용자는 three.js를 받지 않는다.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import * as G from '../shared/game.ts';
 import * as Sound from './sound.ts';
 import { faceValues } from './dice.ts';
@@ -98,6 +99,7 @@ function label(text: string, color: string, w: number) {
 
 export interface Board3D {
   update(g: G.View, moves: Set<G.Pos>): void; start(): void; stop(): void; resetView(): void;
+  isManual(): boolean;
   /** 다음 update 때 보드를 새로 만든다(텍스처 목록이 바뀌었을 때) */
   rebuild(): void;
   /** 이동 경로 미리보기: cells를 칠한다(ok면 노랑, 아니면 빨강). 빈 배열이면 지움 */
@@ -141,16 +143,54 @@ export function createBoard3D(container: HTMLElement, colors: string[], onPick: 
   onHover: (p: G.Pos | null, x: number, y: number) => void = () => {},
   onTap: (p: G.Pos, x: number, y: number, touch: boolean) => void = () => {}): Board3D {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.5 : 2)); // 폰은 1.5배까지(발열)
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); // 레티나 모바일 줌인 시에도 선명하게 유지(유휴 시 루프 자동 정지)
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   container.append(renderer.domElement);
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
   const controls = new OrbitControls(camera, renderer.domElement);
-  // 자동 시점 이동 목표(손으로 돌리기 시작하면 취소)
+  // 자동 시점 이동 목표(손으로 돌리기 시작하면 취소) + 부드러운 휠/핀치 줌 목표 거리
   let camGoal: { pos: THREE.Vector3; tgt: THREE.Vector3 } | null = null;
-  controls.addEventListener('start', () => { camGoal = null; invalidate(); });
+  let zoomGoalDist: number | null = null;
+  let manualCam = false;
+  const zoomDir = new THREE.Vector3();
+  controls.addEventListener('start', () => { manualCam = true; camGoal = null; zoomGoalDist = null; invalidate(); });
   controls.addEventListener('change', () => invalidate());
-  Object.assign(controls, { enableDamping: true, maxPolarAngle: 1.25, minDistance: 5, maxDistance: 45 });
+  Object.assign(controls, { enableDamping: true, dampingFactor: 0.085, enableZoom: false, maxPolarAngle: 1.25, minDistance: 5, maxDistance: 45 });
+  // PC 마우스 휠·트랙패드 줌: OrbitControls의 즉각 점프 대신 지수 감쇠로 부드럽게 줌인·아웃
+  renderer.domElement.addEventListener('wheel', e => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    manualCam = true;
+    camGoal = null;
+    const curDist = camera.position.distanceTo(controls.target);
+    const base = zoomGoalDist ?? curDist;
+    const factor = Math.exp(e.deltaY * 0.00125);
+    zoomGoalDist = Math.min(controls.maxDistance, Math.max(controls.minDistance, base * factor));
+    invalidate();
+  }, { passive: false, capture: true });
+  // 모바일 두 손가락 핀치 줌도 지수 감쇠 거리 보간으로 부드럽게
+  let pinchDist0 = 0, pinchCamDist0 = 0;
+  renderer.domElement.addEventListener('touchstart', e => {
+    if (e.touches.length === 2) {
+      manualCam = true;
+      camGoal = null;
+      pinchDist0 = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) || 1;
+      pinchCamDist0 = zoomGoalDist ?? camera.position.distanceTo(controls.target);
+    } else {
+      pinchDist0 = 0;
+    }
+  }, { passive: true, capture: true });
+  renderer.domElement.addEventListener('touchmove', e => {
+    if (e.touches.length === 2 && pinchDist0 > 0) {
+      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) || 1;
+      const ratio = pinchDist0 / d;
+      zoomGoalDist = Math.min(controls.maxDistance, Math.max(controls.minDistance, pinchCamDist0 * ratio));
+      invalidate();
+    }
+  }, { passive: true, capture: true });
+  renderer.domElement.addEventListener('touchend', e => {
+    if (e.touches.length < 2) pinchDist0 = 0;
+  }, { passive: true, capture: true });
   scene.add(new THREE.HemisphereLight(0xfff4e0, 0x202030, 1.1));
   const sun = new THREE.DirectionalLight(0xffffff, 1.6);
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
@@ -162,6 +202,36 @@ export function createBoard3D(container: HTMLElement, colors: string[], onPick: 
   let board: THREE.Group | null = null, key: string | null = null, n = 0;
   let map: G.GameMap | null = null, P: Palette = PAL.mansion;
   let hallTint = 0xffffff, hallMesh: THREE.InstancedMesh | null = null, hallIdx: number[] = [], roomMeshes: RoomMesh[] = [];
+  interface RoomLight {
+    light: THREE.PointLight;
+    pool: THREE.Mesh;
+    poolMat: THREE.MeshBasicMaterial;
+    floorMat: THREE.MeshStandardMaterial;
+    innerMat: THREE.MeshStandardMaterial | null;
+    dimColor: THREE.Color;
+    litColor: THREE.Color;
+    dimWall: THREE.Color;
+    litWall: THREE.Color;
+    level: number;
+    goal: number;
+  }
+  let roomLights: RoomLight[] = [];
+  let lampPoolTex: THREE.CanvasTexture | null = null;
+  function getLampPoolTex(): THREE.CanvasTexture {
+    if (lampPoolTex) return lampPoolTex;
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const x = c.getContext('2d')!;
+    const g = x.createRadialGradient(64, 64, 4, 64, 64, 64);
+    g.addColorStop(0, 'rgba(255, 224, 150, 0.42)');
+    g.addColorStop(0.5, 'rgba(255, 206, 120, 0.18)');
+    g.addColorStop(1, 'rgba(255, 190, 96, 0)');
+    x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+    lampPoolTex = new THREE.CanvasTexture(c);
+    return lampPoolTex;
+  }
+  const litEmissiveFloor = new THREE.Color(0x36240c);
+  const litEmissiveWall = new THREE.Color(0x2c1d0a);
+  const tmpCol = new THREE.Color();
   let pawns: THREE.Group[] = [], npcPawns: (THREE.Group | null)[] = [], env: THREE.Group | null = null, weaponSprites: THREE.Sprite[] = [];
   const wx = (x: number) => x - n / 2 + 0.5; // 칸 좌표 → 월드 좌표
   const m4 = new THREE.Matrix4(), col = new THREE.Color();
@@ -176,7 +246,7 @@ export function createBoard3D(container: HTMLElement, colors: string[], onPick: 
       board.traverse(o => {
         if (!(o instanceof THREE.Mesh)) return;
         o.geometry.dispose();
-        for (const m of [o.material].flat()) { const mp = (m as THREE.MeshBasicMaterial).map; if (mp && ![...texCache.values()].includes(mp)) mp.dispose(); m.dispose(); } // 바닥 텍스처는 캐시에 두고 재사용
+        for (const m of [o.material].flat()) { const mp = (m as THREE.MeshBasicMaterial).map; if (mp && mp !== lampPoolTex && ![...texCache.values()].includes(mp)) mp.dispose(); m.dispose(); } // 바닥·조명 텍스처는 캐시에 두고 재사용
       });
     }
     const B = (board = new THREE.Group()); scene.add(B);
@@ -195,16 +265,34 @@ export function createBoard3D(container: HTMLElement, colors: string[], onPick: 
     hm.receiveShadow = true; B.add(hm);
 
     roomMeshes = [];
+    roomLights = [];
+    const poolTex = getLampPoolTex();
     [...M.rects, M.center].forEach((q, i) => {
       const w = q.x1 - q.x0 + 1, h = q.y1 - q.y0 + 1, cx = (wx(q.x0) + wx(q.x1)) / 2, cz = (wx(q.y0) + wx(q.y1)) / 2;
       const isC = i === M.roomCount;
       const tone = isC ? new THREE.Color(P.center) : new THREE.Color(P.room).lerp(new THREE.Color(ROOM_TINTS[i % ROOM_TINTS.length]), 0.3);
-      const fu = floorTex(g.theme, isC ? 'center' : i), fm = mat(fu ? 0xbdbdbd : tone.getHex());
+      const fu = floorTex(g.theme, isC ? 'center' : i);
+      const dimColor = fu ? new THREE.Color(0x888692) : tone.clone().multiplyScalar(0.76);
+      const litColor = fu ? new THREE.Color(0xfff1dc) : tone.clone().lerp(new THREE.Color(0xfff0d4), 0.38);
+      const fm = mat(dimColor.getHex());
       const fg = new THREE.BoxGeometry(w - 0.06, 0.12, h - 0.06);
       if (fu) { fm.map = loadTex(fu); const uv = fg.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * w / TEX_CELLS, uv.getY(k) * h / TEX_CELLS); } // 텍스처 한 장 = 3×3칸
       const f = new THREE.Mesh(fg, fm) as RoomMesh;
       f.position.set(cx, 0.02, cz); f.receiveShadow = true; f.userData = { p: G.roomPos(i), cx, cz, w, h };
       B.add(f); roomMeshes.push(f);
+      // 방 내부 전등 조명 + 바닥 따뜻한 빛 번짐 풀 (플레이어·봇이 있을 때 부드럽게 점등)
+      const light = new THREE.PointLight(0xffd78c, 0, Math.max(w, h) * 1.25 + 1.4, 1.65);
+      light.position.set(cx, 1.9, cz);
+      B.add(light);
+      const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+      const pool = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.14, h - 0.14), poolMat);
+      pool.rotation.x = -Math.PI / 2; pool.position.set(cx, 0.088, cz); noPick(pool);
+      B.add(pool);
+      roomLights.push({
+        light, pool, poolMat, floorMat: fm, innerMat: null,
+        dimColor, litColor, dimWall: new THREE.Color(0x9a98a4), litWall: new THREE.Color(0xfff2da),
+        level: 0, goal: 0,
+      });
       const lb = label(isC ? '사건 파일' : T.r[i], P.label, Math.min(w - 0.15, 3.2));
       lb.position.set(cx, 0.1, isC ? cz + h / 2 - 0.7 : cz); B.add(lb);
       if (M.passages[i] !== undefined) {
@@ -232,10 +320,19 @@ export function createBoard3D(container: HTMLElement, colors: string[], onPick: 
       }
     }
     const cap = mat(P.wall, { roughness: 0.6 }), wallGeo = new THREE.BoxGeometry(1, 1, 1);
-    const face = (url: string | null) => url ? wallUV(Object.assign(mat(0xd8d8d8, { roughness: 0.8 }), { map: loadTex(url) })) : cap;
+    const face = (url: string | null, tint = 0xd8d8d8) => url ? wallUV(Object.assign(mat(tint, { roughness: 0.8 }), { map: loadTex(url) })) : cap;
     const outer = face(wallTex(g.theme, 'hall'));
     for (const [r, segs] of segsByRoom) {
-      const inner = face(wallTex(g.theme, r === M.roomCount ? 'center' : r));
+      const innerUrl = wallTex(g.theme, r === M.roomCount ? 'center' : r);
+      const inner = innerUrl ? face(innerUrl, 0x9a98a4) : mat(P.wall, { roughness: 0.65 });
+      if (roomLights[r]) {
+        roomLights[r].innerMat = inner;
+        if (!innerUrl) {
+          roomLights[r].dimWall.setHex(P.wall).multiplyScalar(0.8);
+          roomLights[r].litWall.setHex(P.wall).lerp(new THREE.Color(0xfff0d4), 0.35);
+          inner.color.copy(roomLights[r].dimWall);
+        }
+      }
       // BoxGeometry 면 순서: +x, -x, +y, -y, +z(바깥), -z(안쪽)
       const wm = new THREE.InstancedMesh(wallGeo, [cap, cap, cap, cap, outer, inner], segs.length);
       segs.forEach((s, idx) => { const w = { ...s, h: WALL_H, mesh: wm, idx }; walls.push(w); setWall(w); });
@@ -343,11 +440,40 @@ export function createBoard3D(container: HTMLElement, colors: string[], onPick: 
     });
     if (hm.instanceColor) hm.instanceColor.needsUpdate = true;
   }
+  function applyRoomLight(i: number) {
+    const rl = roomLights[i], r = roomMeshes[i];
+    if (!rl || !r) return;
+    const k = rl.level;
+    rl.light.intensity = 6.2 * k;
+    rl.poolMat.opacity = 0.72 * k;
+    rl.floorMat.color.copy(rl.dimColor).lerp(rl.litColor, k);
+    if (rl.innerMat) {
+      rl.innerMat.color.copy(rl.dimWall).lerp(rl.litWall, k);
+      rl.innerMat.emissive.copy(tmpCol.setRGB(0, 0, 0).lerp(litEmissiveWall, k));
+    }
+    if (pathSet.has(r.userData.p)) {
+      r.material.emissive.set(pathOk ? 0x6a5410 : 0x5a1410);
+    } else {
+      r.material.emissive.copy(tmpCol.setRGB(0, 0, 0).lerp(litEmissiveFloor, k));
+    }
+  }
+  function updateRoomLights(dt: number): boolean {
+    let any = false;
+    for (let i = 0; i < roomLights.length; i++) {
+      const rl = roomLights[i];
+      if (Math.abs(rl.level - rl.goal) < 0.003) continue;
+      rl.level += (rl.goal - rl.level) * Math.min(1, dt * 7.5);
+      if (Math.abs(rl.level - rl.goal) < 0.003) rl.level = rl.goal;
+      applyRoomLight(i);
+      any = true;
+    }
+    return any;
+  }
   function preview(cells: G.Pos[], ok: boolean) {
     invalidate();
     if (!hallMesh) return;
     pathSet = new Set(cells); pathOk = ok; paintHalls();
-    for (const r of roomMeshes) r.material.emissive.set(pathSet.has(r.userData.p) ? (ok ? 0x6a5410 : 0x5a1410) : 0x000000);
+    for (let i = 0; i < roomMeshes.length; i++) applyRoomLight(i);
   }
   function placeWeapons(g: G.View) {
     const byRoom = new Map<number, number[]>();
@@ -369,7 +495,15 @@ export function createBoard3D(container: HTMLElement, colors: string[], onPick: 
     paintHalls();
     if (hm.instanceColor) hm.instanceColor.needsUpdate = true;
     placeWeapons(g);
-    for (const r of roomMeshes) r.material.emissive.set(pathSet.has(r.userData.p) ? (pathOk ? 0x6a5410 : 0x5a1410) : 0x000000);
+    // 방 조명: 플레이어(봇 포함)가 1명 이상 들어가 있는 방은 불빛 ON, 비어 있는 방은 OFF
+    const occupiedRooms = new Set<number>();
+    for (const p of g.players) {
+      if (!p.out && p.pos != null && p.pos < 0) occupiedRooms.add(G.roomOf(p.pos));
+    }
+    for (let i = 0; i < roomLights.length; i++) {
+      roomLights[i].goal = occupiedRooms.has(i) ? 1 : 0;
+      applyRoomLight(i);
+    }
     const groups = new Map<G.Pos, number[]>();
     g.players.forEach((p, j) => { if (p.pos != null) groups.set(p.pos, [...(groups.get(p.pos) ?? []), j]); });
     g.npc.forEach((pos, v) => { if (pos != null) groups.set(pos, [...(groups.get(pos) ?? []), 100 + v]); }); // 같은 방 자리 나누기
@@ -426,25 +560,26 @@ export function createBoard3D(container: HTMLElement, colors: string[], onPick: 
 
   const clock = new THREE.Clock();
   let running = false, throws: Throw[] = [];
-  const dieGeo = new THREE.BoxGeometry(0.62, 0.62, 0.62);
+  const dieGeo = new RoundedBoxGeometry(0.62, 0.62, 0.62, 4, 0.1);
 
   function throwDice(d: [number, number], power: number): Promise<void> {
     invalidate();
     for (const t of throws) { scene.remove(t.mesh); t.done(); }
     throws = [];
-    const all = dieMaterials(), T = 1.0 + power * 0.5;
-    land([1 / 2.75, 2 / 2.75, 2.5 / 2.75, 1].map(f => f * T)); // easeOutBounce가 바닥에 닿는 지점
+    const fast = (() => { try { return localStorage.getItem('wd_dicemode') === 'fast'; } catch { return false; } })();
+    const all = dieMaterials(), T = fast ? 0.16 : 1.0 + power * 0.5;
+    land(fast ? [0.04] : [1 / 2.75, 2 / 2.75, 2.5 / 2.75, 1].map(f => f * T)); // easeOutBounce가 바닥에 닿는 지점
     return Promise.all(d.filter(v => v > 0).map((v, k) => new Promise<void>(done => {
       const f = faceValues(v); // 위(+y)에 나온 눈이 오도록 면 배치 → 최종 자세는 y축 회전만
       const mesh = new THREE.Mesh(dieGeo, [f.right, f.left, f.front, f.back, f.top, f.bottom].map(x => all[x - 1]));
       mesh.castShadow = true; noPick(mesh); scene.add(mesh);
       const side = d[1] === 0 ? 0 : k === 0 ? -1 : 1, to = new THREE.Vector3(side * 0.55, 0.39, 1.0 + (Math.random() - 0.5) * 0.3); // 중앙 말들 바로 앞
-      const from = to.clone().add(new THREE.Vector3((side || 1) * (1 + Math.random()), 0, 2.5 + power * 1.5));
+      const from = fast ? to.clone() : to.clone().add(new THREE.Vector3((side || 1) * (1 + Math.random()), 0, 2.5 + power * 1.5));
       throws.push({
-        mesh, t0: clock.elapsedTime, T, h: 3 + power * 4, from, to,
+        mesh, t0: clock.elapsedTime, T, h: fast ? 0.3 : 3 + power * 4, from, to,
         qEnd: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * Math.PI * 2),
         axis: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(),
-        spin: 8 + power * 10, settled: false, done,
+        spin: fast ? 0.4 : 8 + power * 10, settled: false, done,
       });
     }))).then(() => {});
   }
@@ -472,7 +607,7 @@ export function createBoard3D(container: HTMLElement, colors: string[], onPick: 
   /** 이번 프레임에 할 일이 있었으면 true(다음 프레임도 돎) */
   function frameBody(): boolean {
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
-    let moving = throws.length > 0 || !!camGoal;
+    let moving = throws.length > 0 || !!camGoal || zoomGoalDist != null;
     if (env && moving) { env.rotation.y = t * 0.8; env.position.y = 0.55 + Math.sin(t * 2) * 0.05; } // 봉투는 다른 게 움직일 때만 같이 돎
     stepDice(t);
     for (const pw of [...pawns, ...npcPawns.filter((x): x is THREE.Group => !!x)]) {
@@ -502,12 +637,27 @@ export function createBoard3D(container: HTMLElement, colors: string[], onPick: 
     ring.visible = !!cur?.visible;
     if (cur && ring.visible) ring.position.set(cur.position.x, 0.12, cur.position.z);
     if (camGoal) {
-      const k = Math.min(1, dt * 4.5);
+      const k = 1 - Math.exp(-dt * 7.5);
       camera.position.lerp(camGoal.pos, k); controls.target.lerp(camGoal.tgt, k);
-      if (camera.position.distanceTo(camGoal.pos) < 0.02) camGoal = null;
+      if (camera.position.distanceTo(camGoal.pos) < 0.02 && controls.target.distanceTo(camGoal.tgt) < 0.02) {
+        camera.position.copy(camGoal.pos); controls.target.copy(camGoal.tgt); camGoal = null;
+      }
+    } else if (zoomGoalDist != null) {
+      zoomDir.copy(camera.position).sub(controls.target);
+      const curDist = zoomDir.length();
+      const k = 1 - Math.exp(-dt * (pinchDist0 > 0 ? 20 : 12));
+      const nextDist = curDist + (zoomGoalDist - curDist) * k;
+      if (Math.abs(zoomGoalDist - nextDist) < 0.015) {
+        zoomDir.setLength(zoomGoalDist);
+        zoomGoalDist = null;
+      } else {
+        zoomDir.setLength(nextDist);
+      }
+      camera.position.copy(controls.target).add(zoomDir);
     }
     if (controls.update()) moving = true; // 손을 뗀 뒤 관성으로 도는 중
     if (updateWalls(dt)) moving = true;
+    if (updateRoomLights(dt)) moving = true;
     if (!moving && dirty <= 0) return false;
     if (!moving) dirty--;
     renderer.render(scene, camera);
@@ -516,15 +666,26 @@ export function createBoard3D(container: HTMLElement, colors: string[], onPick: 
   new ResizeObserver(() => {
     invalidate();
     const w = container.clientWidth, h = container.clientHeight; if (!w || !h) return;
-    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (map) fit();
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    if (map && !manualCam) fit();
   }).observe(container);
 
   return {
     update,
+    isManual() { return manualCam; },
     start() { if (!running) { running = true; invalidate(); } },
     stop() { running = false; for (const t of throws) { scene.remove(t.mesh); t.done(); } throws = []; },
-    resetView() { camGoal = null; fit(); invalidate(); },
+    resetView() {
+      manualCam = false;
+      zoomGoalDist = null;
+      if (!map) return;
+      const p0 = camera.position.clone(), t0 = controls.target.clone(); fit();
+      const home = { pos: camera.position.clone(), tgt: controls.target.clone() };
+      camera.position.copy(p0); controls.target.copy(t0); controls.update();
+      camGoal = home; invalidate();
+    },
     focus(cells) {
+      zoomGoalDist = null;
       if (!map) return;
       // 처음 시점(fit) 위치를 계산해 두고, 칸 묶음이면 같은 방향에서 묶음 크기만큼만 떨어진 곳으로
       const p0 = camera.position.clone(), t0 = controls.target.clone(); fit();

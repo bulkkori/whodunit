@@ -1,7 +1,7 @@
 import * as G from '../shared/game.ts';
 import type { ClientMsg, ServerMsg, StateMsg } from '../shared/protocol.ts';
 import type { Board3D } from './board3d.ts';
-import { throwDice2D } from './dice.ts';
+import { throwDice2D, clearDice2D } from './dice.ts';
 import { playIntro } from './intro.ts';
 import * as Sound from './sound.ts';
 import { startIcons } from './icons.ts';
@@ -91,8 +91,21 @@ const nameErr = (on: boolean) => {
   i.classList.remove('invalid'); if (on) { void i.offsetWidth; i.classList.add('invalid'); i.focus(); }
 };
 $in('#name').addEventListener('input', () => { if ($in('#name').value.trim()) nameErr(false); });
-// 참여 코드: 5자리가 아니거나 서버가 거절(없는 방·시작된 방 등)하면 칸 아래 인라인 오류
+// 참여 코드: 5자리가 아니거나 서버가 거절(없는 방·시작된 방 등)하면 드로어를 열고 칸 아래 인라인 오류
+const setCodeDrawer = (open: boolean, focus = false) => {
+  const dr = $('#codeDrawer'), btn = $('#toggleCodeBtn'), arr = $('#codeBtnArr'), sub = $('#codeBtnSub');
+  dr.classList.toggle('open', open);
+  btn.setAttribute('aria-expanded', String(open));
+  arr.textContent = open ? '↓' : '→';
+  sub.textContent = open ? '아래에 5자리 코드를 입력하세요' : '초대받은 5자리 방 코드 입력';
+  if (open && focus) setTimeout(() => $in('#code').focus(), 80);
+};
+$('#toggleCodeBtn').onclick = () => {
+  const open = !$('#codeDrawer').classList.contains('open');
+  setCodeDrawer(open, open);
+};
 const codeErr = (msg: string) => {
+  if (msg) setCodeDrawer(true);
   const i = $in('#code'), e = $('#code_err'); e.textContent = msg; e.hidden = !msg; i.setAttribute('aria-invalid', String(!!msg));
   i.classList.remove('invalid'); if (msg) { void i.offsetWidth; i.classList.add('invalid'); i.focus(); }
 };
@@ -107,7 +120,7 @@ function toast(msg: string) { const t = $('#toast'); t.textContent = msg; t.clas
 for (const sel of [$<HTMLSelectElement>('#theme'), $<HTMLSelectElement>('#theme2')])
   for (const k of G.OPEN_THEMES) sel.append(new Option(G.THEMES[k].name, k));
 $in('#name').value = store.get('wd_name', '');
-if (code) $in('#code').value = code;
+if (code) { $in('#code').value = code; setCodeDrawer(true); }
 // ---------- 로딩 버튼: 누르면 돌아가는 표시 + 다시 못 누름, 서버 응답(방 정보·오류)이 오면 풀림 ----------
 let loadingBtn: HTMLButtonElement | null = null, loadingT: ReturnType<typeof setTimeout> | undefined;
 function startLoading(b: HTMLButtonElement) {
@@ -192,6 +205,30 @@ maxTxt.addEventListener('keydown', e => {
 for (const b of document.querySelectorAll<HTMLButtonElement>('#c_max .spin button')) b.onclick = () => { stepMax(+b.dataset.d!); listOpen(false); };
 addEventListener('pointerdown', e => { if (!(e.target as HTMLElement).closest('#c_max')) listOpen(false); });
 
+const THEME_STORY: Record<G.ThemeKey, string> = {
+  mansion: '폭풍우가 몰아치는 외딴 저택. 9개의 밀실과 대각선 비밀 통로 2쌍, 보너스칸 10곳에서 얻는 능력 카드로 사건 봉투 속 진실을 밝혀내세요.',
+  atlantis: '깊은 바닷속 가라앉은 신전. 산호 회랑과 수중 통로가 교차하는 미스터리 무대입니다.',
+  station: '외부와 단절된 궤도 연구 기지. 해치와 에어록 사이에서 범인을 추적합니다.',
+};
+function syncStageTog() {
+  const st = $('#c_stage'), btn = $('#c_stage_tog');
+  const isStruct = st.classList.contains('struct');
+  btn.textContent = isStruct ? '🖼️ 맵 그림 보기' : '🗺️ 방 배치 보기';
+  btn.setAttribute('aria-pressed', String(isStruct));
+}
+function setCreateStep(step: 1 | 2) {
+  const box = $('#createbox');
+  box.dataset.cstep = String(step);
+  $('#c_step_badge').textContent = `${step} / 2 단계`;
+  for (const b of box.querySelectorAll<HTMLElement>('.cwiz-steps [data-cstep]')) {
+    const on = b.dataset.cstep === String(step);
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', String(on));
+  }
+  const t = theme();
+  $('#c_picked_name').textContent = `${G.THEMES[t].icon} ${G.THEMES[t].name}`;
+  if (step === 1) requestAnimationFrame(refreshCreatePreview);
+}
 function refreshCreatePreview() {
   const t = theme();
   document.body.dataset.gtheme = t;
@@ -199,6 +236,10 @@ function refreshCreatePreview() {
   setThumb($('#c_stage'), t);
   for (const b of document.querySelectorAll<HTMLElement>('#c_themes .tcard')) { const on = b.dataset.k === t; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }
   $('#c_info').replaceChildren(...mapSummary(t, maxPlayers));
+  $('#c_brief_title').textContent = `${G.THEMES[t].name} · 맵 개요`;
+  $('#c_brief_desc').textContent = THEME_STORY[t];
+  $('#c_picked_name').textContent = `${G.THEMES[t].icon} ${G.THEMES[t].name}`;
+  syncStageTog();
 }
 $('#theme').addEventListener('change', refreshCreatePreview);
 /** 맵 썸네일: thumb 그림(없으면 첫 방 그림). 둘 다 없으면 바로 구조 */
@@ -210,7 +251,12 @@ function setThumb(st: HTMLElement, t: G.ThemeKey) {
 // 맵 미리보기(방 만들기·대기실): 길게 누르면 썸네일 ↔ 구조(2D 판)로 확대 전환. 키보드는 Enter·Space
 for (const st of [$('#c_stage'), $('#w_stage')]) {
   let t: ReturnType<typeof setTimeout> | undefined, x0 = 0, y0 = 0;
-  const flip = () => { const on = st.classList.toggle('struct'); st.setAttribute('aria-pressed', String(on)); st.setAttribute('aria-label', on ? '방 배치 — 길게 누르면 그림' : '맵 썸네일 — 길게 누르면 맵 구조'); };
+  const flip = () => {
+    const on = st.classList.toggle('struct');
+    st.setAttribute('aria-pressed', String(on));
+    st.setAttribute('aria-label', on ? '방 배치 — 길게 누르면 그림' : '맵 썸네일 — 길게 누르면 맵 구조');
+    if (st.id === 'c_stage') syncStageTog();
+  };
   const cancel = () => { clearTimeout(t); st.classList.remove('pressing'); };
   st.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; st.classList.add('pressing'); t = setTimeout(() => { cancel(); navigator.vibrate?.(20); flip(); }, 450); });
   for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) st.addEventListener(ev, cancel);
@@ -218,6 +264,17 @@ for (const st of [$('#c_stage'), $('#w_stage')]) {
   st.addEventListener('contextmenu', e => e.preventDefault());
   st.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
 }
+$('#c_stage_tog').onclick = () => {
+  const st = $('#c_stage'), on = st.classList.toggle('struct');
+  st.setAttribute('aria-pressed', String(on));
+  syncStageTog();
+};
+for (const b of document.querySelectorAll<HTMLElement>('.cwiz-steps [data-cstep]')) {
+  b.onclick = () => setCreateStep(+b.dataset.cstep! as 1 | 2);
+}
+$('#c_next').onclick = () => setCreateStep(2);
+$('#c_prevstep').onclick = () => setCreateStep(1);
+$('#c_edit_map').onclick = () => setCreateStep(1);
 // 맵 카드(넓은 화면): 셀렉트와 같은 값을 쓴다
 const THEME_DESC: Record<G.ThemeKey, string> = { mansion: '촛불 아래 고딕 미스터리', atlantis: '가라앉은 신전의 비밀', station: '고립된 궤도 연구 기지' };
 for (const [k, t] of Object.entries(G.THEMES) as [G.ThemeKey, G.Theme][]) {
@@ -240,13 +297,17 @@ const TITLES = ['자정의 마지막 손님', '사라진 유언장', '잠긴 서
 let titleIdx = Math.floor(Math.random() * TITLES.length);
 const titleIn = $in('#c_title');
 const autoTitle = () => TITLES[titleIdx % TITLES.length];
-$('#c_reroll').onclick = () => { titleIdx++; titleIn.value = ''; titleIn.placeholder = autoTitle(); };
+$('#c_reroll').onclick = () => {
+  titleIdx++; titleIn.value = ''; titleIn.placeholder = autoTitle();
+  const btn = $('#c_reroll');
+  btn.classList.remove('rolling'); void btn.offsetWidth; btn.classList.add('rolling');
+};
 titleIn.addEventListener('focus', () => { titleIn.placeholder = ''; });
 titleIn.addEventListener('blur', () => { if (!titleIn.value) titleIn.placeholder = autoTitle(); });
 $('#create').onclick = () => {
   if (!myName()) return nameErr(true);
   titleIdx++; titleIn.value = ''; titleIn.placeholder = autoTitle();
-  creating = true; $('#c_stage').classList.remove('struct'); render(); refreshCreatePreview();
+  creating = true; $('#c_stage').classList.remove('struct'); setCreateStep(1); render(); refreshCreatePreview();
 };
 $('#c_cancel').onclick = () => { creating = false; render(); };
 $('#c_make').onclick = () => {
@@ -352,8 +413,9 @@ let curScreen: Screen | null = null;
 function show(id: Screen) {
   for (const s of ['lobby', 'skel', 'createbox', 'wait', 'pickstage', 'game']) $('#' + s).hidden = s !== id;
   if (curScreen !== id) { const n = $('#' + id); n.classList.remove('enter'); void n.offsetWidth; n.classList.add('enter'); curScreen = id; }
-  $('#drawer').hidden = $('#turnbox').hidden = id !== 'game';
+  $('#turnbox').hidden = id !== 'game';
   $('#leave').hidden = id === 'lobby' || id === 'createbox' || id === 'skel';
+  if (id === 'game') { syncTierDom(); requestAnimationFrame(syncM3Base); }
   if (id !== 'wait') { $('#wdrawer').classList.remove('open'); $('#wdrawer_bg').hidden = true; $<HTMLDialogElement>('#seatmenu').close(); }
 }
 
@@ -369,7 +431,7 @@ function render() {
   show('game');
   maybeIntro(g);
   watchRoll(g);
-  renderView(g); renderPanel(g); renderMemo(g); renderDialogs(g); autoSuggest(g); revealCards(g);
+  renderMemo(g); renderView(g); renderPanel(g); renderDialogs(g); autoSuggest(g); revealCards(g);
   notifyMe(g); autoFocus(g);
 }
 
@@ -473,7 +535,7 @@ function renderView(g: G.View) {
     $('#ocstrip').replaceChildren(el('b', '', '🔓 공개'), ...g.open.map(c => el('span', `k-${c[0]}`, cn(g, c)))); // 폰: 조작 화면 맨 위 이름 띠
   }
   if (!is3) { b3?.stop(); return renderBoard(g); }
-  $('#board').querySelector('.dice2d')?.remove();
+  void clearDice2D();
   if (!b3) $('#board3d').classList.add('sk3d');
   b3loading ??= import('./board3d.ts')
     .then(m => (b3 = m.createBoard3D($('#board3d'), COLORS, p => act({ t: 'move', to: p }), showTip, tapCell)))
@@ -481,75 +543,195 @@ function renderView(g: G.View) {
   b3loading.then(b => { $('#board3d').classList.remove('sk3d'); const cur = S?.game; if (!b || view !== '3d' || !cur) return; b.update(cur, myMoves(cur)); b.start(); });
 }
 for (const b of document.querySelectorAll<HTMLElement>('#viewtog [data-v]'))
-  b.onclick = () => { view = b.dataset.v === '3d' ? '3d' : '2d'; store.set('wd_view', view); if (S?.game) renderView(S.game); };
+  b.onclick = () => { view = b.dataset.v === '3d' ? '3d' : '2d'; store.set('wd_view', view); if (S?.game) { renderView(S.game); renderMv(S.game); } };
 $('#reset3d').onclick = () => (view === '3d' ? b3?.resetView() : pz.reset());
 
-// ---------- 2D 보드 자유 시점: 두 손가락 벌리기/휠로 확대, 확대한 채로 끌어서 이동(끌기 직후의 탭은 칸 선택으로 치지 않음) ----------
+// ---------- 2D 보드 자유 시점: 레터박스 없는 전체 캔버스 · PC/모바일 통합 60fps 부드러운 확대·이동 ----------
 let tokDragOn = false; // 내 말을 끄는 중이면 한 손가락 끌기는 보드 이동이 아님
 const pz = (() => {
   const vp = $('#b2vp'), bd = $('#board'), pts = new Map<number, [number, number]>();
-  let s = 1, tx = 0, ty = 0, dragged = false, start: { s: number; tx: number; ty: number; d: number; mx: number; my: number; x: number; y: number } | null = null;
-  let rect = vp.getBoundingClientRect(), raf = 0;
-  const apply = () => {
-    const w = rect.width, h = rect.height;
-    s = Math.min(3, Math.max(1, s)); tx = Math.min(0, Math.max(w - w * s, tx)); ty = Math.min(0, Math.max(h - h * s, ty));
-    if (!raf) raf = requestAnimationFrame(() => {
-      raf = 0; bd.style.transform = s === 1 ? '' : `translate3d(${tx}px,${ty}px,0) scale(${s})`; vp.classList.toggle('zoomed', s > 1);
-    });
+  const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let cs = 1, ctx = 0, cty = 0; // 현재 렌더 상태
+  let ts = 1, ttx = 0, tty = 0; // 목표 상태 (지수 감쇠 보간)
+  let dampRate = 14, manual = false;
+  let lastW = 0, lastH = 0, lastBw = 0, lastBh = 0;
+  let dragged = false, start: { s: number; tx: number; ty: number; d: number; mx: number; my: number; x: number; y: number } | null = null;
+  let rect = vp.getBoundingClientRect(), raf = 0, lastT = 0;
+  let velX = 0, velY = 0, lastPanX = 0, lastPanY = 0, lastPanT = 0;
+
+  const boardSize = () => {
+    const w = rect.width || vp.clientWidth, h = rect.height || vp.clientHeight;
+    const bw = bd.offsetWidth || Math.min(w, h), bh = bd.offsetHeight || bw;
+    return { w, h, bw, bh };
   };
-  const zoomAt = (ns: number, cx: number, cy: number) => { // 화면 점(cx,cy) 아래의 보드 위치를 그대로 두고 확대
-    const r = rect, x = cx - r.left, y = cy - r.top;
-    ns = Math.min(3, Math.max(1, ns)); tx = x - (x - tx) * ns / s; ty = y - (y - ty) * ns / s; s = ns; apply();
+  const clampPose = (s: number, tx: number, ty: number) => {
+    const { w, h, bw, bh } = boardSize();
+    if (!w || !h) return { s: 1, tx: 0, ty: 0 };
+    const ns = Math.min(3.5, Math.max(1, s));
+    const sw = bw * ns, sh = bh * ns;
+    return {
+      s: ns,
+      tx: sw <= w ? (w - sw) / 2 : Math.min(0, Math.max(w - sw, tx)),
+      ty: sh <= h ? (h - sh) / 2 : Math.min(0, Math.max(h - sh, ty)),
+    };
   };
-  const snap = () => { const a = [...pts.values()], m = a.length === 2 ? [(a[0][0] + a[1][0]) / 2, (a[0][1] + a[1][1]) / 2] : a[0];
-    start = { s, tx, ty, d: a.length === 2 ? Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]) : 0, mx: m[0], my: m[1], x: a[0][0], y: a[0][1] }; };
+  const commitTransform = (settled = false) => {
+    const isOne = Math.abs(cs - 1) < 0.002;
+    if (settled) {
+      // 정지 시 2D transform만 유지해 모바일(Chrome/Safari)이 즉각 현재 확대 배율로 선명하게 재래스터화
+      bd.style.transform = isOne
+        ? `translate(${Math.round(ctx)}px,${Math.round(cty)}px)`
+        : `translate(${ctx.toFixed(1)}px,${cty.toFixed(1)}px) scale(${cs.toFixed(4)})`;
+    } else {
+      bd.style.transform = isOne
+        ? `translate(${ctx}px,${cty}px)`
+        : `translate(${ctx}px,${cty}px) scale(${cs})`;
+    }
+    vp.classList.toggle('zoomed', ts > 1.01 || cs > 1.01);
+  };
+  const tick = (now: number) => {
+    raf = 0;
+    const dt = lastT ? Math.min(0.05, Math.max(0.001, (now - lastT) / 1000)) : 1 / 60;
+    lastT = now;
+    const k = reduceMotion() ? 1 : 1 - Math.exp(-dt * dampRate);
+    cs += (ts - cs) * k;
+    ctx += (ttx - ctx) * k;
+    cty += (tty - cty) * k;
+    // 꼬리 감쇠를 0.25초 안팎에서 깔끔히 마무리해 확대 직후 1~2초 흐림 대기 현상 제거
+    const done = Math.abs(ts - cs) < 0.004 && Math.abs(ttx - ctx) < 0.45 && Math.abs(tty - cty) < 0.45;
+    if (done) {
+      cs = ts; ctx = ttx; cty = tty;
+      commitTransform(true);
+      lastT = 0;
+      return;
+    }
+    commitTransform(false);
+    raf = requestAnimationFrame(tick);
+  };
+  const schedule = (rate: number) => {
+    dampRate = rate;
+    // will-change: transform을 걸면 모바일 GPU가 1배 비트맵으로 동결해 확대 시 흐려지므로 의도적으로 사용하지 않음
+    if (!raf) { lastT = performance.now(); raf = requestAnimationFrame(tick); }
+  };
+  const setTarget = (ns: number, ntx: number, nty: number, rate = 16, instant = false) => {
+    const p = clampPose(ns, ntx, nty);
+    ts = p.s; ttx = p.tx; tty = p.ty;
+    if (instant || reduceMotion()) {
+      cs = ts; ctx = ttx; cty = tty;
+      if (raf) { cancelAnimationFrame(raf); raf = 0; lastT = 0; }
+      commitTransform(true);
+      return;
+    }
+    schedule(rate);
+  };
+  const zoomTargetAt = (ns: number, cx: number, cy: number, rate = 16) => {
+    const x = cx - rect.left, y = cy - rect.top;
+    const clampedS = Math.min(3.5, Math.max(1, ns));
+    const ntx = x - (x - ttx) * clampedS / ts;
+    const nty = y - (y - tty) * clampedS / ts;
+    setTarget(clampedS, ntx, nty, rate);
+  };
+  const snap = () => {
+    const a = [...pts.values()], m = a.length === 2 ? [(a[0][0] + a[1][0]) / 2, (a[0][1] + a[1][1]) / 2] : a[0];
+    // 진행 중인 애니메이션에서 자연스럽게 이어받기
+    ts = cs; ttx = ctx; tty = cty;
+    start = { s: cs, tx: ctx, ty: cty, d: a.length === 2 ? Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]) : 0, mx: m[0], my: m[1], x: a[0][0], y: a[0][1] };
+    velX = velY = 0; lastPanX = a[0][0]; lastPanY = a[0][1]; lastPanT = performance.now();
+  };
   vp.addEventListener('pointerdown', e => {
     if (e.pointerType === 'mouse' && e.button) return;
     if (!pts.size) rect = vp.getBoundingClientRect();
     pts.set(e.pointerId, [e.clientX, e.clientY]); dragged = false; snap();
   });
   vp.addEventListener('pointermove', e => {
-    if (!pts.has(e.pointerId) || !start) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (!pts.has(e.pointerId) || !start) return;
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
     const a = [...pts.values()];
     if (a.length === 2 && start.d) {
-      const mx = (a[0][0] + a[1][0]) / 2, my = (a[0][1] + a[1][1]) / 2, ns = start.s * Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]) / start.d;
-      bd.style.willChange = 'transform'; // 실제로 확대·이동할 때만 GPU 레이어(그냥 누르면 다시 그려져 칸이 미세하게 흔들림)
-      s = start.s; tx = start.tx + mx - start.mx; ty = start.ty + my - start.my; zoomAt(ns, mx, my); dragged = true;
-    } else if (a.length === 1 && s > 1 && !tokDragOn) {
+      const mx = (a[0][0] + a[1][0]) / 2, my = (a[0][1] + a[1][1]) / 2;
+      const ns = Math.min(3.5, Math.max(1, start.s * Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]) / start.d));
+      const x = mx - rect.left, y = my - rect.top;
+      const baseTx = start.tx + mx - start.mx, baseTy = start.ty + my - start.my;
+      const ntx = x - (x - baseTx) * ns / start.s;
+      const nty = y - (y - baseTy) * ns / start.s;
+      manual = true;
+      setTarget(ns, ntx, nty, 32); // 모바일 핀치: 즉각 추종 + 지터 제거 + 빠른 선명화
+      dragged = true;
+    } else if (a.length === 1 && ts > 1.01 && !tokDragOn) {
       const dx = e.clientX - start.x, dy = e.clientY - start.y;
-      if (dragged || Math.hypot(dx, dy) > 8) { dragged = true; bd.style.willChange = 'transform'; tx = start.tx + dx; ty = start.ty + dy; apply(); }
+      if (dragged || Math.hypot(dx, dy) > 8) {
+        dragged = true;
+        manual = true;
+        const now = performance.now(), dt = Math.max(4, now - lastPanT);
+        velX = velX * 0.45 + ((e.clientX - lastPanX) / dt) * 0.55;
+        velY = velY * 0.45 + ((e.clientY - lastPanY) / dt) * 0.55;
+        lastPanX = e.clientX; lastPanY = e.clientY; lastPanT = now;
+        setTarget(ts, start.tx + dx, start.ty + dy, 34);
+      }
     }
   });
-  const up = (e: PointerEvent) => { pts.delete(e.pointerId); if (pts.size) snap(); else { start = null; bd.style.willChange = ''; } };
+  const up = (e: PointerEvent) => {
+    const wasSingle = pts.size === 1 && dragged && ts > 1.01;
+    pts.delete(e.pointerId);
+    if (pts.size) snap();
+    else {
+      start = null;
+      if (wasSingle && performance.now() - lastPanT < 60 && Math.hypot(velX, velY) > 0.14) {
+        // 팬 직후 짧은 관성 감속 글라이드
+        setTarget(ts, ttx + velX * 120, tty + velY * 120, 12);
+      }
+    }
+  };
   for (const ev of ['pointerup', 'pointercancel'] as const) vp.addEventListener(ev, up);
   vp.addEventListener('click', e => { if (dragged) { e.stopPropagation(); e.preventDefault(); dragged = false; } }, true);
-  vp.addEventListener('wheel', e => { e.preventDefault(); rect = vp.getBoundingClientRect(); zoomAt(s * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
-  new ResizeObserver(() => { rect = vp.getBoundingClientRect(); apply(); }).observe(vp);
-  const animTo = (ns: number, ntx: number, nty: number) => {
-    bd.classList.add('pzanim'); s = ns; tx = ntx; ty = nty; apply();
-    clearTimeout(animT); animT = setTimeout(() => bd.classList.remove('pzanim'), 480);
-  };
-  let animT: ReturnType<typeof setTimeout> | undefined;
-  vp.addEventListener('pointerdown', () => bd.classList.remove('pzanim'));
-  vp.addEventListener('dblclick', e => { // 폰: 두 번 눌러 확대 ↔ 원래 크기
-    if (!mxOn()) return; rect = vp.getBoundingClientRect();
-    if (s > 1) animTo(1, 0, 0); else animTo(2, -(e.clientX - rect.left), -(e.clientY - rect.top));
+  vp.addEventListener('wheel', e => {
+    e.preventDefault();
+    rect = vp.getBoundingClientRect();
+    manual = true;
+    const factor = Math.exp(-e.deltaY * 0.0014);
+    zoomTargetAt(ts * factor, e.clientX, e.clientY, 16);
+  }, { passive: false });
+  new ResizeObserver(() => {
+    rect = vp.getBoundingClientRect();
+    const { w, h, bw, bh } = boardSize();
+    if (!w || !h) return;
+    // 하단 바 높이 변경 등으로 뷰포트가 살짝 바뀌어도 사용자가 보고 있던 보드 중심 지점을 그대로 유지
+    if (lastW > 0 && lastH > 0 && lastBw > 0 && lastBh > 0 && ts > 1.01) {
+      const cxNorm = (lastW / 2 - ttx) / (lastBw * ts);
+      const cyNorm = (lastH / 2 - tty) / (lastBh * ts);
+      const ntx = w / 2 - cxNorm * bw * ts;
+      const nty = h / 2 - cyNorm * bh * ts;
+      lastW = w; lastH = h; lastBw = bw; lastBh = bh;
+      setTarget(ts, ntx, nty, 16, true);
+      return;
+    }
+    lastW = w; lastH = h; lastBw = bw; lastBh = bh;
+    setTarget(ts, ttx, tty, 16, true);
+  }).observe(vp);
+  vp.addEventListener('dblclick', e => {
+    if (!mxOn()) return;
+    rect = vp.getBoundingClientRect();
+    manual = true;
+    if (ts > 1.05) setTarget(1, 0, 0, 12);
+    else zoomTargetAt(2.15, e.clientX, e.clientY, 12);
   });
   return {
-    reset() { s = 1; tx = ty = 0; apply(); },
-    /** 판 기준 좌표(확대 전 px) 상자가 화면에 꽉 차게 부드럽게 확대. 이미 충분히 크게 보이면(1.15배 미만) 그대로 */
+    isManual() { return manual; },
+    reset() { manual = false; rect = vp.getBoundingClientRect(); setTarget(1, 0, 0, 12); },
+    /** 판 기준 좌표(확대 전 px) 상자가 전체 캔버스(레터박스 없음)에 꽉 차게 부드럽게 확대 */
     focusBox(x0: number, y0: number, x1: number, y1: number, maxS = 2.6) {
       rect = vp.getBoundingClientRect();
-      const w = rect.width, h = rect.height, pad = w * 0.06;
+      const { w, h, bw } = boardSize(); if (!w || !h) return;
+      const pad = bw * 0.06;
       const ns = Math.min(maxS, w / (x1 - x0 + pad * 2), h / (y1 - y0 + pad * 2));
-      if (ns < 1.15) return animTo(1, 0, 0);
-      animTo(ns, w / 2 - (x0 + x1) / 2 * ns, h / 2 - (y0 + y1) / 2 * ns);
+      if (ns < 1.15) return setTarget(1, 0, 0, 11.5);
+      setTarget(ns, w / 2 - (x0 + x1) / 2 * ns, h / 2 - (y0 + y1) / 2 * ns, 11.5);
     },
-    home() { animTo(1, 0, 0); },
+    home() { rect = vp.getBoundingClientRect(); setTarget(1, 0, 0, 11.5); },
   };
 })();
 
-// ---------- 이동 때 자동 확대: 주사위가 멈추면 내 말과 갈 수 있는 칸이 화면에 꽉 차게, 이동이 끝나면 원래대로 ----------
+// ---------- 이동 때 자동 확대: 사용자가 직접 줌/이동한 시점은 존중하고, 기본 시점일 때만 자동 확대 ----------
 let focusKey = '';
 function autoFocus(g: G.View) {
   renderMv(g);
@@ -557,9 +739,15 @@ function autoFocus(g: G.View) {
   const moving = g.turn === g.me && g.phase === 'move' && !diceBusy && me.pos != null;
   const lastRoll = g.log.findLast(e => e.t === 'roll'), key = moving ? `${g.seed}:${g.turnNo}:${lastRoll?.t === 'roll' ? lastRoll.k : 0}` : '';
   if (key === focusKey) return; const was = focusKey; focusKey = key;
-  if (!moving) { if (was) { pz.home(); b3?.focus(null); } return; }
+  if (view === '3d') {
+    if (b3?.isManual()) return;
+    if (!moving) { if (was) b3?.focus(null); return; }
+    b3?.focus([...myMoves(g), me.pos!]);
+    return;
+  }
+  if (pz.isManual()) return;
+  if (!moving) { if (was) pz.home(); return; }
   const cells = [...myMoves(g), me.pos!];
-  if (view === '3d') return b3?.focus(cells);
   boxOf(cells, b => pz.focusBox(b[0], b[1], b[2], b[3]));
 }
 /** 칸들(방 포함)의 판 기준 상자(확대와 무관한 offset 좌표) */
@@ -645,11 +833,36 @@ function renderPick(s: StateMsg) {
     b.onclick = () => send({ t: 'pick', suspect: v });
     picks.append(b);
   });
-  // 무작위: 같은 액자 모양의 마지막 칸. 아직 아무도 안 고른 것 중 하나(이미 골랐으면 그것 말고)
+  // 무작위: 검은 고딕 실루엣 아트워크(rnd.webp 있으면 우선 사용, 없으면 고대비 실루엣 SVG)
   const n = G.PICKS, mine = s.seats[s.you]?.suspect ?? null;
   const free = Array.from({ length: n }, (_, v) => v).filter(v => v !== mine && !s.seats.some(x => x.suspect === v));
   const rb = el('button', 'pick rnd'), ra = el('span', 'pk-art');
-  ra.append(el('i', '', '?')); rb.style.setProperty('--c', '#c9a24a');
+  rb.setAttribute('data-noicon', '');
+  const rndArt = asset(s.theme, 'rnd');
+  if (rndArt) {
+    const im = new Image(); im.src = rndArt; im.alt = '무작위'; ra.append(im);
+  } else {
+    ra.innerHTML = `<svg class="rnd-sil" viewBox="0 0 180 225" aria-hidden="true">
+      <defs>
+        <radialGradient id="rndHalo" cx="50%" cy="38%" r="54%">
+          <stop offset="0%" stop-color="var(--nn-accent-bright, #7ad8b2)" stop-opacity="0.34"/>
+          <stop offset="55%" stop-color="var(--nn-accent, #58b891)" stop-opacity="0.10"/>
+          <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="rndBody" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#191f1e"/>
+          <stop offset="55%" stop-color="#0c100f"/>
+          <stop offset="100%" stop-color="#060808"/>
+        </linearGradient>
+      </defs>
+      <rect width="180" height="225" fill="url(#rndHalo)"/>
+      <path d="M90 42 C68 42 54 58 55 82 C56 97 64 111 72 117 L64 128 C38 138 22 162 16 225 L164 225 C158 162 142 138 116 128 L108 117 C116 111 124 97 125 82 C126 58 112 42 90 42 Z" fill="url(#rndBody)" stroke="var(--nn-accent-bright, #7ad8b2)" stroke-opacity="0.55" stroke-width="2"/>
+      <path d="M62 130 L90 156 L118 130" fill="none" stroke="var(--nn-accent-bright, #7ad8b2)" stroke-opacity="0.45" stroke-width="2"/>
+      <circle cx="90" cy="84" r="24" fill="rgba(10,14,13,0.72)" stroke="var(--nn-accent-bright, #7ad8b2)" stroke-opacity="0.65" stroke-width="1.6"/>
+      <text x="90" y="95" text-anchor="middle" fill="var(--nn-accent-bright, #7ad8b2)" font-family="MaruBuri, Georgia, serif" font-size="32" font-weight="900">?</text>
+    </svg>`;
+  }
+  rb.style.setProperty('--c', 'var(--nn-accent-bright)');
   rb.append(ra, el('span', 'pk-name', '무작위'), el('small', 'pk-spec', orig ? '남은 탐정 중 하나' : '남은 인물 중 하나'));
   rb.disabled = !free.length;
   rb.onclick = () => { rb.classList.add('rolling'); setTimeout(() => send({ t: 'pick', suspect: free[Math.floor(Math.random() * free.length)] }), 450); };
@@ -806,20 +1019,23 @@ function nearestMove(g: G.View, x: number, y: number): G.Pos | null {
 }
 function tapCell(p: G.Pos, x: number, y: number, touch: boolean) {
   const g = S?.game; if (!g) return;
-  if (mxOn() && view === '2d') { // 폰: 판을 누르면 그 칸까지 길만 그려 두고, 실제 이동은 아래 ✓ 이동 버튼으로 (3D는 방향키가 없어 그대로)
-    armed = null;
-    if (!myMoves(g).has(p)) return showTip(p, x, y, true);
-    extendTrail(g, p); $('#hovertip').hidden = true; return renderMv(g);
-  }
   const ok = myMoves(g).has(p);
   touch ||= touchLike();
   if (ok && !touch && mvTrail.length - 1 > g.roll! && mvTrail.at(-1) === p) return showTip(p, x, y); // 빨간 길(칸 수 초과)로는 못 감
-  if (ok && (!touch || armed === p)) {
-    const via = !touch && mvTrail.length > 1 && mvTrail.at(-1) === p ? mvTrail.slice(1) : undefined; // PC: 마우스로 그린 길대로
+  if (ok && !touch) {
+    const via = mvTrail.length > 1 && mvTrail.at(-1) === p ? mvTrail.slice(1) : undefined;
     armed = null; mvTrail = []; previewPath(null); $('#hovertip').hidden = true; act({ t: 'move', to: p, via }); return;
   }
-  armed = ok ? p : null;
-  showTip(p, x, y, !ok); // 갈 수 있는 칸이면 '한 번 더 누르면 이동' 안내를 계속 띄워 둠
+  if (ok && touch) {
+    if (armed === p && mvTrail.length > 1 && mvTrail.at(-1) === p) { goTrail(); return; }
+    armed = p;
+    if (view === '2d') { extendTrail(g, p); renderMv(g); }
+    else showTip(p, x, y, false);
+    $('#hovertip').hidden = view === '2d';
+    return;
+  }
+  armed = null;
+  showTip(p, x, y, true);
 }
 // 내 말 끌어서 놓기(터치·마우스): 말을 누른 채 끌면 손가락 위에 말이 떠서 따라오고 길이 보임 → 놓으면 이동
 {
@@ -866,7 +1082,7 @@ $('#board').onmousemove = e => {
 $('#board').onmouseleave = () => { if (touchLike()) return; if (mvTrail.length > 1) $('#hovertip').hidden = true; else showTip(null, 0, 0); }; // 발자국은 판 밖으로 나가도 유지
 // ---------- 길 그리기 이동: 터치는 행동 버튼 줄이 방향키로, PC는 화살표 키·Enter. 누른 그대로 발자국을 남기고 그 길로 걸음 ----------
 let mvTrail: G.Pos[] = [], mvKey = '';
-/** 발자국을 칠하고 지금 칸(커서)을 강조. 판을 다시 그려도 renderMv가 다시 칠함 */
+/** 발자국을 칠하고 지금 칸(커서)을 강조. 2D 보드와 3D 보드 모두 경로 미리보기를 함께 갱신 */
 function paintTrail(roll: number) {
   const b = $('#board');
   b.querySelectorAll('.path,.mvcur').forEach(c => { c.classList.remove('path', 'bad', 'mvcur'); (c as HTMLElement).removeAttribute('data-step'); });
@@ -874,29 +1090,39 @@ function paintTrail(roll: number) {
   mvTrail.slice(1).forEach(p => b.querySelector(`[data-p="${p}"]`)?.classList.add('path', ...(over ? ['bad'] : [])));
   const c = b.querySelector<HTMLElement>(`[data-p="${mvTrail.at(-1)}"]`); c?.classList.add('mvcur');
   if (c && mvTrail.length > 1) c.dataset.step = `${mvTrail.length - 1}/${roll}`;
+  if (view === '3d') b3?.preview(mvTrail.slice(1), !over);
 }
-/** 지금 2D 화면에서 내가 길을 그릴 수 있는 이동 차례인지. 새 굴림이면 발자국을 처음부터 */
+/** 2D·3D 공통: 내가 길을 그릴 수 있는 이동 차례인지. 새 굴림이면 발자국을 처음부터 */
 function syncTrail(g: G.View): boolean {
   const me = g.players[g.me];
-  if (!(view === '2d' && g.turn === g.me && g.phase === 'move' && !diceBusy && me.pos != null && g.roll != null)) {
-    mvKey = ''; mvTrail = []; $('#board').querySelectorAll('.mvcur').forEach(c => c.classList.remove('mvcur')); return false;
+  if (!(g.turn === g.me && g.phase === 'move' && !diceBusy && me.pos != null && g.roll != null)) {
+    mvKey = ''; mvTrail = []; $('#board').querySelectorAll('.mvcur').forEach(c => c.classList.remove('mvcur'));
+    if (view === '3d') b3?.preview([], true);
+    return false;
   }
   const key = `${g.turnNo}:${g.roll}:${me.pos}`;
   if (key !== mvKey) { mvKey = key; mvTrail = [me.pos!]; }
   return true;
+}
+/** 보드 좌표계에서 칸·방의 사각 영역 (2D DOM 숨김 상태인 3D 뷰에서도 방향키가 똑같이 동작) */
+function posBox(m: G.GameMap, p: G.Pos): { l: number; t: number; r: number; b: number } {
+  if (p >= 0) { const x = p % m.n, y = Math.floor(p / m.n); return { l: x, t: y, r: x + 1, b: y + 1 }; }
+  const idx = G.roomOf(p);
+  const rc = idx === m.roomCount ? m.center : m.rects[idx];
+  return { l: rc.x0, t: rc.y0, r: rc.x1 + 1, b: rc.y1 + 1 };
 }
 /** 지금 칸에서 그 방향에 가장 가까운 이웃으로 한 칸(방은 가장 가까운 가장자리 기준). 지나온 칸이면 거기까지 되감기 */
 function stepTrail(g: G.View, dx: number, dy: number) {
   if (!syncTrail(g)) return;
   const me = g.players[g.me], cur = mvTrail.at(-1)!, { occ, wall } = G.occupied(g, g.me);
   const ok = new Set([...myMoves(g), me.pos!, ...[...occ].filter(p => !wall.has(p))]); // 다른 말이 선 방 문 앞 칸은 지나가기만
-  const r0 = $('#board').querySelector(`[data-p="${cur}"]`)?.getBoundingClientRect(); if (!r0) return;
-  const cx = r0.left + r0.width / 2, cy = r0.top + r0.height / 2;
+  const r0 = posBox(g.map, cur);
+  const cx = (r0.l + r0.r) / 2, cy = (r0.t + r0.b) / 2;
   let best: G.Pos | null = null, bs = 0.5;
   for (const n of G.neighbors(g.map, cur)) {
     if (!ok.has(n)) continue;
-    const r = $('#board').querySelector(`[data-p="${n}"]`)?.getBoundingClientRect(); if (!r) continue;
-    const vx = Math.min(Math.max(cx, r.left), r.right) - cx, vy = Math.min(Math.max(cy, r.top), r.bottom) - cy, l = Math.hypot(vx, vy) || 1;
+    const r = posBox(g.map, n);
+    const vx = Math.min(Math.max(cx, r.l), r.r) - cx, vy = Math.min(Math.max(cy, r.t), r.b) - cy, l = Math.hypot(vx, vy) || 1;
     const sc = (vx * dx + vy * dy) / l; if (sc > bs) { bs = sc; best = n; }
   }
   const back = best != null ? mvTrail.indexOf(best) : -1;
@@ -926,29 +1152,104 @@ function extendTrail(g: G.View, p: G.Pos) {
   }
   mvTrail = out;
 }
-function resetTrail(g: G.View) { if (!syncTrail(g)) return; mvTrail = [g.players[g.me].pos!]; previewPath(null); renderMv(g); }
+function resetTrail(g: G.View) { if (!syncTrail(g)) return; armed = null; mvTrail = [g.players[g.me].pos!]; previewPath(null); renderMv(g); }
 /** 그린 길대로 이동(서버가 길을 검사해 모두의 화면에서 그 길로 걷게 함) */
+let dpadOpen = false;
+let destList: { pos: G.Pos; dist: number; label: string; icon: string }[] = [];
+function posLabel(g: G.View, p: G.Pos): string {
+  const C = G.centerPos(g.map);
+  if (p === C) return isOrig(g) ? '수사본부' : '사건 파일실';
+  if (p < 0) return G.THEMES[g.theme].r[G.roomOf(p)];
+  return g.map.bonus.includes(p) ? '보너스칸' : '복도';
+}
 function goTrail() {
   if (mvTrail.length < 2) return;
-  const route = mvTrail; mvTrail = [];
-  $('#mvpad').hidden = true; $('#actions').classList.remove('moving'); previewPath(null);
+  const route = mvTrail; mvTrail = []; armed = null; dpadOpen = false;
+  $('#mvpad').hidden = true; $('#mvconfirm').hidden = true; $('#dpadtog').hidden = true; $('#destchips').hidden = true;
+  $('#movebar').hidden = true; $('#movehint').hidden = true; $('#cmdbox').classList.remove('is-move');
+  $('#actions').classList.remove('moving', 'dpad-open'); previewPath(null);
   act({ t: 'move', to: route.at(-1)!, via: route.slice(1) });
 }
+function pickDest(g: G.View, pos: G.Pos) {
+  if (!syncTrail(g)) return;
+  if (mvTrail.length > 1 && mvTrail.at(-1) === pos) { goTrail(); return; }
+  armed = pos; extendTrail(g, pos); renderMv(g);
+}
 function renderMv(g: G.View) {
-  const pad = $('#mvpad'), acts = $('#actions'), on = syncTrail(g), touch = on && touchLike();
-  pad.hidden = !touch; acts.classList.toggle('moving', touch);
-  if (!on) return;
-  const used = mvTrail.length - 1, roll = g.roll!;
-  if (touch || used) paintTrail(roll); // PC는 화살표로 그리기 시작했을 때만(그 전엔 마우스 올림 미리보기가 길을 그림)
-  if (!touch) return;
+  const pad = $('#mvpad'), acts = $('#actions'), conf = $btn('#mvconfirm'), dtog = $btn('#dpadtog'), chips = $('#destchips');
+  const mbar = $('#movebar'), mcnt = $('#movecnt'), mhint = $('#movehint'), cmd = $('#cmdbox');
+  const moving = g.turn === g.me && g.phase === 'move' && !diceBusy && g.players[g.me].pos != null && g.roll != null;
+  const on = syncTrail(g);
+  if (!moving || !on) {
+    dpadOpen = false; destList = [];
+    pad.hidden = conf.hidden = dtog.hidden = chips.hidden = mbar.hidden = mhint.hidden = true;
+    cmd.classList.remove('is-move');
+    acts.classList.remove('moving', 'dpad-open');
+    return;
+  }
+  const me = g.players[g.me], roll = g.roll!, used = mvTrail.length - 1;
+  const { occ, wall } = G.occupied(g, g.me);
+  const dists = G.distances(g.map, me.pos!, wall), moves = myMoves(g);
+
+  // 도달 가능한 방 · 중앙 · 보너스칸 숏컷 칩 (Concept A: 1줄 통합 커맨드 바 중앙 슬롯)
+  destList = [];
+  for (const p of moves) {
+    const d = dists.get(p); if (d == null) continue;
+    if (p < 0) destList.push({ pos: p, dist: d, label: posLabel(g, p), icon: p === G.centerPos(g.map) ? '🗂️' : '🚪' });
+    else if (g.map.bonus.includes(p)) destList.push({ pos: p, dist: d, label: '보너스칸', icon: '❗' });
+  }
+  destList.sort((a, b) => (a.pos < 0 ? 0 : 1) - (b.pos < 0 ? 0 : 1) || a.dist - b.dist);
+  const shown = destList.slice(0, 6);
+  chips.replaceChildren(...shown.map((d, idx) => {
+    const b = el('button'); b.type = 'button';
+    const sel = used > 0 && mvTrail.at(-1) === d.pos;
+    if (sel) b.classList.add('on');
+    b.append(`${d.icon} ${d.label} `, el('small', '', `${d.dist}칸`));
+    if (!touchLike()) b.append(el('kbd', '', String(idx + 1)));
+    b.onclick = () => {
+      if (view === '3d') { act({ t: 'move', to: d.pos }); return; }
+      pickDest(g, d.pos);
+    };
+    return b;
+  }));
+
+  if (used || dpadOpen) paintTrail(roll);
+
+  // 1줄 통합 커맨드 바 구성: [ 4칸 ] [ 목적지 칩 또는 ✓ 이동 확정 ] [ 방향키 ]
+  cmd.classList.add('is-move');
+  mbar.hidden = false;
+  mcnt.textContent = used > 0 ? `${used}/${roll}칸` : `${roll}칸`;
+
+  const stuck = used > 0 && occ.has(mvTrail.at(-1)!);
+  const over = used > roll;
+  const targetName = used > 0 ? posLabel(g, mvTrail.at(-1)!) : '';
+  const showConf = used > 0 && !dpadOpen;
+  conf.hidden = !showConf;
+  conf.disabled = !used || stuck || over;
+  if (showConf) {
+    conf.textContent = stuck ? '여기선 멈출 수 없어요' : over ? `칸 수 초과 (${used}/${roll})` : `✓ ${targetName} 이동`;
+  }
+  chips.hidden = showConf || !shown.length;
+  mhint.hidden = showConf || !!shown.length;
+  if (!mhint.hidden) mhint.textContent = dpadOpen ? '방향키로 경로 선택' : '보드 칸을 탭해 이동';
+
+  dtog.hidden = false;
+  dtog.classList.toggle('on', dpadOpen);
+  const dspan = dtog.querySelector('span');
+  if (dspan) dspan.textContent = dpadOpen ? '닫기' : '방향키';
+  acts.classList.toggle('dpad-open', dpadOpen);
+  pad.hidden = !dpadOpen;
+  if (!dpadOpen) return;
+
   pad.replaceChildren();
-  const btn = (cls: string, t: string, f: () => void, dis = false) => { const b = el('button', cls, t); b.onclick = f; b.disabled = dis; pad.append(b); };
+  const btn = (cls: string, t: string, f: () => void, dis = false) => { const b = el('button', cls, t); b.type = 'button'; b.onclick = f; b.disabled = dis; pad.append(b); };
   btn('up', '▲', () => stepTrail(g, 0, -1)); btn('lf', '◀', () => stepTrail(g, -1, 0));
-  const stuck = used > 0 && G.occupied(g, g.me).occ.has(mvTrail.at(-1)!); // 다른 말이 선 문 앞 칸에서는 멈출 수 없음
-  btn('ok', stuck ? '여기선 못 멈춤' : used ? `✓ 이동 ${used}/${roll}` : `${roll}칸까지`, goTrail, !used || stuck);
+  btn('ok', stuck ? '여기선 못 멈춤' : used ? `✓ 이동 ${used}/${roll}` : `${roll}칸까지`, goTrail, !used || stuck || over);
   btn('rt', '▶', () => stepTrail(g, 1, 0)); btn('dn', '▼', () => stepTrail(g, 0, 1));
   btn('back', '↺ 처음', () => resetTrail(g), !used);
 }
+$('#mvconfirm').onclick = () => goTrail();
+$('#dpadtog').onclick = () => { dpadOpen = !dpadOpen; if (S?.game) renderMv(S.game); };
 
 // ---------- 이동 경로 미리보기: 내 이동 차례에 마우스를 올린(또는 탭한) 칸까지의 길만 칠한다 ----------
 function previewPath(p: G.Pos | null) {
@@ -1050,13 +1351,40 @@ function line(g: G.View, e: G.LogEntry): string {
   }
 }
 
-// ---------- 추리 기록: 추리 한 건 = 한 장(누가 · 세 장 · 반박 결과). 지금 진행 중인 추리는 패널 위에 크게 ----------
+// ---------- 추리 기록 (L1 노트 연동 배지 · L2 클릭→노트 3행 하이라이트 · L3 필터/플레이어 프로파일) ----------
 const SUBLOG = new Set(['pass', 'shown', 'norefute', 'silent', 'silentnone']);
+type LogFilter = 'all' | 'sug' | 'mine' | 'noref' | 'byplayer';
+let logFilter: LogFilter = 'all', logProfileP = -1, hlCards = new Set<G.Card>();
+function noteChipTag(g: G.View, card: G.Card): { text: string; cls: string } {
+  if (!memo) return { text: '', cls: '' };
+  const owner = g.players.findIndex((_, j) => memo!.cells[`${card}|${j}`] === '✓');
+  if (owner === g.me) return { text: '✓나', cls: 'me' };
+  if (owner >= 0) return { text: `✓${nm(g, owner).slice(0, 3)}`, cls: 'out' };
+  if (memo.strike[card] || g.open.includes(card)) return { text: '✗', cls: 'out' };
+  const cg = clueGroups.find(x => x.cards.includes(card));
+  if (cg) return { text: `?${cg.no}`, cls: 'q' };
+  return { text: '★', cls: 'hot' };
+}
 function sugCard(g: G.View, e: G.LogEntry & G.Triple & { p: number }, label: string) {
   const box = el('div', 'sg'), h = el('div', 'sg-h'), dot = el('i', 'dot');
   dot.style.background = COLORS[g.players[e.p].suspect];
   h.append(dot, el('b', '', nm(g, e.p)), el('span', '', label));
-  const c = el('div', 'sg-c'); for (const k of ['s', 'w', 'r'] as const) c.append(el('span', 'k-' + k, cn(g, e[k])));
+  const c = el('div', 'sg-c');
+  for (const k of ['s', 'w', 'r'] as const) {
+    const sp = el('span', 'k-' + k, cn(g, e[k]));
+    const tag = noteChipTag(g, e[k]);
+    if (tag.text) sp.append(el('em', '', tag.text));
+    c.append(sp);
+  }
+  const triple: G.Card[] = [e.s, e.w, e.r];
+  box.dataset.cards = triple.join(',');
+  box.onclick = () => {
+    const same = triple.every(x => hlCards.has(x)) && hlCards.size === 3;
+    hlCards = same ? new Set() : new Set(triple);
+    paintMemo();
+    for (const x of document.querySelectorAll<HTMLElement>('#log .sg')) x.classList.toggle('hl', !same && x.dataset.cards === box.dataset.cards);
+    if (!same) toast('추리 노트에 해당 3장 행을 표시했어요');
+  };
   box.append(h, c, el('ol', 'sg-r')); return box;
 }
 function subLine(g: G.View, e: G.LogEntry) {
@@ -1065,28 +1393,71 @@ function subLine(g: G.View, e: G.LogEntry) {
   if (e.t === 'norefute') return `❗ 아무도 ${W(g).refute}하지 못했습니다`;
   return line(g, e);
 }
+function renderLogProfile(g: G.View) {
+  const host = $('#logprofile');
+  const on = logFilter === 'byplayer';
+  host.hidden = !on; $('#log').hidden = on;
+  if (!on) return;
+  const others = g.players.map((p, j) => ({ p, j })).filter(x => x.j !== g.me);
+  if (!others.some(x => x.j === logProfileP)) logProfileP = others[0]?.j ?? g.me;
+  host.replaceChildren();
+  const tabs = el('div', 'lp-tabs');
+  for (const { p, j } of others) {
+    const b = el('button', j === logProfileP ? 'on' : '', p.name); b.type = 'button';
+    b.onclick = () => { logProfileP = j; renderLogProfile(g); };
+    tabs.append(b);
+  }
+  host.append(tabs);
+  const all = G.allCards(g.map), flat = [...all.s, ...all.w, ...all.r];
+  const owned = flat.filter(c => memo?.cells[`${c}|${logProfileP}`] === '✓');
+  const passed = flat.filter(c => memo?.cells[`${c}|${logProfileP}`] === '✗');
+  const groups = clueGroups.filter(x => x.by === logProfileP);
+
+  const mk = (cls: string, title: string, nodes: HTMLElement[], empty: string) => {
+    const b = el('div', 'lp-box ' + cls); b.append(el('b', '', title));
+    if (nodes.length) { const wrap = el('div', 'lp-chips'); wrap.append(...nodes); b.append(wrap); }
+    else b.append(el('span', 'sub', empty));
+    return b;
+  };
+  host.append(
+    mk('ok', `✓ 확인된 보유 카드 (${owned.length})`, owned.map(c => el('span', 'lp-chip', cn(g, c))), '아직 확인된 보유 카드가 없어요'),
+    mk('no', `✗ 없음 확인 / 패스 (${passed.length})`, passed.map(c => el('span', 'lp-chip', cn(g, c))), '아직 없음으로 확인된 카드가 없어요'),
+    mk('', `? 보여 준 추리 묶음 (${groups.length})`, groups.map(cg => el('div', '', `• ?${cg.no}: ${cg.cards.map(c => cn(g, c)).join(' · ')} 중 1장`)), '아직 남에게 카드를 보여 준 기록이 없어요'),
+  );
+}
 function renderLog(g: G.View) {
-  const items: HTMLElement[] = []; let cur: HTMLElement | null = null, lastSug: HTMLElement | null = null, lastP = -1;
+  const items: { el: HTMLElement; isSug: boolean; mine: boolean; noref: boolean }[] = [];
+  let cur: { el: HTMLElement; isSug: boolean; mine: boolean; noref: boolean } | null = null, lastSug: HTMLElement | null = null, lastP = -1;
   for (const e of g.log) {
     if (e.t === 'roll' || e.t === 'start') continue;
     if (e.t === 'suggest' || e.t === 'accuse') {
-      cur = sugCard(g, e, e.t === 'suggest' ? W(g).sug : W(g).accuse); items.push(cur);
-      if (e.t === 'accuse') { cur.classList.add('acc'); cur.querySelector('ol')!.append(el('li', '', e.ok ? '✅ 정답!' : e.saved ? '❌ 오답 — 🛡️ 보험으로 생존' : '❌ ' + W(g).lose)); cur = null; }
+      const card = sugCard(g, e, e.t === 'suggest' ? W(g).sug : W(g).accuse);
+      const entry = { el: card, isSug: true, mine: e.p === g.me, noref: false };
+      cur = entry; items.push(entry);
+      if (e.t === 'accuse') { card.classList.add('acc'); card.querySelector('ol')!.append(el('li', '', e.ok ? '✅ 정답!' : e.saved ? '❌ 오답 — 🛡️ 보험으로 생존' : '❌ ' + W(g).lose)); cur = null; }
       else {
-        lastSug = cur; lastP = e.p;
-        const w = isOrig(g) ? ownerOf(g, e.s, e.p) : -1; // 오리지널: 담당 탐정 입회(조건 ①)
-        if (w >= 0) cur.querySelector('ol')!.append(el('li', 'r-attend', `👣 담당 ${detName(g, w)}(${nm(g, w)}) 입회`));
+        lastSug = card; lastP = e.p;
+        const w = isOrig(g) ? ownerOf(g, e.s, e.p) : -1;
+        if (w >= 0) card.querySelector('ol')!.append(el('li', 'r-attend', `👣 담당 ${detName(g, w)}(${nm(g, w)}) 입회`));
       }
       continue;
     }
-    if (SUBLOG.has(e.t) && cur) { cur.querySelector('ol')!.append(el('li', 'r-' + e.t, subLine(g, e))); continue; }
-    cur = null; items.push(el('div', 'ev', line(g, e)));
+    if (SUBLOG.has(e.t) && cur) {
+      cur.el.querySelector('ol')!.append(el('li', 'r-' + e.t, subLine(g, e)));
+      if ((e.t === 'shown' || e.t === 'pass') && (e.p === g.me || ('to' in e && e.to === g.me))) cur.mine = true;
+      if (e.t === 'norefute') { cur.noref = true; cur.el.classList.add('noref'); }
+      continue;
+    }
+    cur = null;
+    items.push({ el: el('div', 'ev', line(g, e)), isSug: false, mine: 'p' in e && e.p === g.me, noref: false });
   }
-  const now = g.sug != null || (lastP === g.turn && g.phase !== 'roll'); // 이번 차례의 추리
+  const now = g.sug != null || (lastP === g.turn && g.phase !== 'roll');
   const cs = $('#cursug'); cs.hidden = !(lastSug && now);
   if (lastSug && now) { const k = lastSug.cloneNode(true) as HTMLElement; if (g.sug) k.querySelector('ol')!.append(el('li', 'wait', `⏳ ${nm(g, g.sug.refuter ?? g.turn)} ${W(g).refute} 차례…`)); cs.replaceChildren(k); }
-  items.reverse();
-  $('#log').replaceChildren(...(items.length ? items : [el('p', 'sub', isOrig(g) ? '아직 가설이 없습니다' : '아직 추리가 없습니다')]));
+  renderLogProfile(g);
+  const filtered = items.filter(x => logFilter === 'all' || (logFilter === 'sug' && x.isSug) || (logFilter === 'mine' && x.mine) || (logFilter === 'noref' && x.noref)).map(x => x.el);
+  filtered.reverse();
+  $('#log').replaceChildren(...(filtered.length ? filtered : [el('p', 'sub', isOrig(g) ? '조건에 맞는 가설 기록이 없습니다' : '조건에 맞는 추리 기록이 없습니다')]));
 }
 
 type ButtonAction = 'roll' | 'passage' | 'suggest' | 'end' | 'accuse';
@@ -1100,20 +1471,22 @@ function renderPanel(g: G.View) {
     ph === 'over' ? '게임 종료' :
     ph === 'refute' && sug ? (sug.refuter === g.me ? (o ? '반증할 사실 하나를 고르세요' : '보여 줄 카드를 고르세요') : `${nm(g, sug.refuter)}의 ${w.refute}을 기다리는 중…`) :
     me.out && env ? (o ? `🕶️ 수사에서 빠짐 · 봉투: ${cn(g, env.s)} · ${cn(g, env.w)} · ${cn(g, env.r)} — 반증은 끝까지 합니다` : `🕶️ 관전 중 · 봉투: ${cn(g, env.s)} · ${cn(g, env.w)} · ${cn(g, env.r)} — 반박 차례엔 계속 카드를 냅니다`) :
-    my && inCenter && me.fresh && ph === 'roll' ? (o ? '🗂️ 수사본부에서 출발 — 주사위를 굴려 나가세요 (보고는 다시 들어왔을 때)' : '🗂️ 사건 파일실에서 출발 — 주사위를 굴려 나가세요 (고발은 다시 들어왔을 때)') :
-    my && inCenter && ph !== 'move' ? (o ? '🗂️ 수사본부 — 결론을 보고하거나 다시 나가세요' : '🗂️ 사건 파일실 — 최종 고발하거나 다시 나가세요') :
+    my && inCenter && me.fresh && ph === 'roll' ? (o ? '🗂️ 수사본부 출발 · 주사위를 굴려 나가세요' : '🗂️ 사건 파일실 출발 · 주사위를 굴려 나가세요') :
+    my && inCenter && ph !== 'move' ? (o ? '🗂️ 수사본부 · 결론 보고 또는 이동' : '🗂️ 사건 파일실 · 최종 고발 또는 이동') :
     !my ? `${nm(g, g.turn)}의 차례입니다` :
-    me.onBonus && ph === 'act' ? '❗ 보너스칸 — 능력 카드를 내거나 턴을 끝내세요' :
-    ph === 'act' && me.pos != null && me.pos >= 0 ? '복도 — 능력 카드를 내거나 턴을 끝내세요' :
-    ph === 'roll' ? (inRoom && me.canSuggest ? (o ? '이 방에서 바로 가설을 세우거나 주사위를 굴리세요' : '이 방에서 바로 추리하거나 주사위를 굴리세요') : '주사위를 굴리세요') :
-    ph === 'move' ? (diceBusy ? '🎲 굴러가는 중…' : (touchLike() ? (view === '2d' ? (mxOn() ? `🎲 ${g.roll} — 아래 방향키로 옮긴 뒤 ✓ 이동` : `🎲 ${g.roll} — 아래 방향키로 옮긴 뒤 ✓ 이동 (말 끌기·칸 누르기도 돼요)`) : `🎲 ${g.roll} — 내 말을 끌어다 놓거나, 칸을 눌러 고른 뒤 '여기로 이동'`) : (view === '2d' ? `🎲 ${g.roll} — 칸에 마우스를 올려 길을 보고 누르세요 (굽은 길은 화살표 키로 그리고 Enter)` : `🎲 ${g.roll} — 가고 싶은 칸에 마우스를 올려 길을 확인하고 누르세요`))) :
-    inRoom && me.canSuggest ? (o ? '가설을 세우거나 턴을 끝내세요' : '추리하거나 턴을 끝내세요') : '턴을 끝내세요';
+    me.onBonus && ph === 'act' ? '❗ 보너스칸 · 능력 카드 사용 또는 턴 종료' :
+    ph === 'act' && me.pos != null && me.pos >= 0 ? '복도 · 능력 카드 사용 또는 턴 종료' :
+    ph === 'roll' ? (inRoom && me.canSuggest ? (o ? '바로 가설 세우기 또는 주사위 굴리기' : '바로 추리하기 또는 주사위 굴리기') : '내 차례 · 주사위를 굴리세요') :
+    ph === 'move' ? (diceBusy ? '주사위가 굴러가는 중…' : `${g.roll}칸 이동 차례`) :
+    inRoom && me.canSuggest ? (o ? '가설 세우기 또는 턴 종료' : '추리하기 또는 턴 종료') : '턴을 끝내세요';
+  const mkIco = (name: string, cls = '') => { const im = new Image(); im.className = 'ico-img' + (cls ? ' ' + cls : ''); im.src = `/assets/mansion/${name}.webp?v=20261231`; im.alt = ''; return im; };
   const ab = document.querySelector<HTMLButtonElement>('#actions > button[data-a="accuse"]');
-  if (ab && ab.dataset.mode !== (o ? 'o' : 'c')) { // 모드가 바뀔 때만 다시 씀(아이콘 치환이 매번 다시 돌지 않게)
+  if (ab && ab.dataset.mode !== (o ? 'o' : 'c')) {
     ab.dataset.mode = o ? 'o' : 'c';
-    ab.textContent = o ? '⚖️ 결론 보고 (조건 ③)' : '⚖️ 최종 고발 (중앙에서)'; ab.title = o ? '수사본부(중앙 사건 파일실)에서만 · 단 한 번' : '중앙 사건 파일실에서만';
+    ab.replaceChildren(mkIco('ico-accuse'), el('span', '', o ? '결론 보고 (조건 ③)' : '최종 고발 (중앙에서)'));
+    ab.title = o ? '수사본부(중앙 사건 파일실)에서만 · 단 한 번' : '중앙 사건 파일실에서만';
     const sb = document.querySelector<HTMLButtonElement>('#actions > button[data-a="suggest"]');
-    if (sb) { sb.textContent = o ? '🔎 가설 ' : '🔎 추리 '; sb.append(el('kbd', '', 'S')); }
+    if (sb) { sb.replaceChildren(mkIco('ico-magnify'), el('span', '', o ? '가설' : '추리'), el('kbd', '', 'S')); }
   }
   renderAssign(g);
   const en: Record<ButtonAction, boolean> = {
@@ -1123,18 +1496,39 @@ function renderPanel(g: G.View) {
     end: my && G.canEnd(g, g.me), // 굴리기 전·굴리고 이동 전에는 못 끝냄
     accuse: my && ph !== 'refute' && ph !== 'move' && inCenter && !me.fresh,
   };
-  for (const b of document.querySelectorAll<HTMLButtonElement>('#actions > button')) b.disabled = !en[b.dataset.a as ButtonAction];
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#actions > button[data-a]')) b.disabled = !en[b.dataset.a as ButtonAction];
   const hand = $('#hand'); hand.innerHTML = '';
   for (const c of me.hand ?? []) hand.append(factCard(g.theme, g.opts, c));
+  const hcnt = me.hand?.length ?? 0;
+  $('#handcnt').textContent = hcnt ? `(${hcnt})` : '';
+  $('#handsub').textContent = `${hcnt}장`;
   renderLog(g);
   $('#last').textContent = g.log.filter(e => e.t !== 'roll').slice(-2).map(e => line(g, e)).join(' / ');
-  // 폰: 보드 위 참가자 줄(누구 차례 · 누가 반박 중 · 탈락) + 마지막 행동 한 줄
+  // 상단 참가자 칩(#plist) + PC/iPad13"+ 좌측 로스터(#roster)
   $('#plist').replaceChildren(...g.players.map((p, j) => {
     const li = el('li', '', p.name), d = el('i'); d.style.background = COLORS[p.suspect]; li.prepend(d);
-    if (isOrig(g)) { const a = el('small', 'asg', '→' + G.THEMES[g.theme].s[p.suspect].split(' ').pop()); li.title = `담당: ${G.THEMES[g.theme].s[p.suspect]}`; li.append(a); } // 폰: 담당 용의자 이름
+    if (isOrig(g)) { const a = el('small', 'asg', '→' + G.THEMES[g.theme].s[p.suspect].split(' ').pop()); li.title = `담당: ${G.THEMES[g.theme].s[p.suspect]}`; li.append(a); }
     li.classList.toggle('cur', j === g.turn && ph !== 'over'); li.classList.toggle('ref', ph === 'refute' && sug?.refuter === j);
     li.classList.toggle('out', !!p.out); li.classList.toggle('me', j === g.me);
     if (j === g.me) { li.title = '내 말 찾기'; li.onclick = findMe; li.append(el('span', 'findme', '📍')); }
+    return li;
+  }));
+  $('#roster').replaceChildren(...g.players.map((p, j) => {
+    const li = el('li');
+    const av = el('i', 'rav', pieceLetter(g.opts, g.theme, p.suspect)); av.style.setProperty('--c', COLORS[p.suspect]);
+    const meta = el('div', 'rmeta');
+    const subParts: string[] = [];
+    if (j === g.turn && ph !== 'over') subParts.push('▶ 차례');
+    if (ph === 'refute' && sug?.refuter === j) subParts.push(`🃏 ${w.refute} 중`);
+    if (p.out) subParts.push(w.out);
+    else if (p.pos != null) subParts.push(posLabel(g, p.pos));
+    if (p.itemCount) subParts.push(`능력 ${p.itemCount}`);
+    if (isOrig(g)) subParts.push(`담당 ${G.THEMES[g.theme].s[p.suspect].split(' ').pop()}`);
+    meta.append(el('b', '', p.name + (j === g.me ? ' (나) 📍' : '')), el('small', '', subParts.join(' · ') || '대기 중'));
+    li.append(av, meta);
+    li.classList.toggle('cur', j === g.turn && ph !== 'over'); li.classList.toggle('ref', ph === 'refute' && sug?.refuter === j);
+    li.classList.toggle('out', !!p.out); li.classList.toggle('me', j === g.me);
+    if (j === g.me) { li.title = '내 말 찾기'; li.onclick = findMe; }
     return li;
   }));
   const lastE = g.log.filter(e => e.t !== 'roll').at(-1);
@@ -1179,8 +1573,10 @@ function renderRole(g: G.View, my: boolean) {
   items.forEach((role, k) => {
     const R = G.ROLES[role], ok = my && G.canUse(g, g.me, role, archive.length);
     const it = el('div', 'item' + (ok ? ' usable' : '') + (openItem === k ? ' open' : ''));
-    const top = el('button', 'itop'); top.type = 'button'; top.disabled = !ok;
-    top.append(el('i', '', R.icon), el('b', '', R.name), el('small', '', whenKo(role, o)));
+    const top = el('button', 'itop'); top.type = 'button'; top.disabled = !ok; top.setAttribute('data-noicon', '');
+    const abImg = new Image(); abImg.className = 'ab-thumb'; abImg.src = `/assets/mansion/ab-${role}.webp?v=20261231`; abImg.alt = R.name;
+    const meta = el('div', 'ab-meta'); meta.append(el('b', '', R.name), el('small', '', whenKo(role, o)));
+    top.append(abImg, meta);
     top.title = G.roleDesc(role, g.opts);
     top.onclick = () => { openItem = openItem === k ? null : k; renderRole(g, my); };
     it.append(top, el('p', 'idesc', G.roleDesc(role, g.opts)));
@@ -1217,40 +1613,39 @@ function itemControls(g: G.View, role: G.RoleId, o: boolean): HTMLElement {
   return row;
 }
 
-// 폰: 보드 위 내 카드 부채꼴을 누르면 크게 펼쳐 보기(다시 누르면 접기)
-const phoneLayout = matchMedia('(max-aspect-ratio:23/20) and (max-width:639px)');
-$('#cardsbox').onclick = () => { if (phoneLayout.matches) $('#cardsbox').classList.toggle('open'); };
-for (const b of document.querySelectorAll<HTMLButtonElement>('#actions button')) b.onclick = () => {
+for (const b of document.querySelectorAll<HTMLButtonElement>('#actions > button[data-a]')) b.onclick = () => {
   const a = b.dataset.a as ButtonAction;
   if (a === 'suggest' || a === 'accuse') return openPick(a);
   act({ t: a });
 };
 
-// 주사위 버튼: 꾹 누르면 흔들리며 힘이 차고(최대 1.2초), 떼는 순간 던진다. 키보드(Enter/R)는 보통 세기로 바로.
+// 주사위 버튼: 짧게 탭하면 즉시 굴림, 길게 누르면 힘 조절 게이지(최대 1.2초). 키보드(Enter/R)도 즉시.
 const rollBtn = $btn('#actions [data-a=roll]');
 let charging: number | null = null, stopRattle = () => {};
 function chargeTick() {
   if (charging == null) return;
-  rollBtn.style.setProperty('--p', String(Math.min(1, (performance.now() - charging) / 1200)));
+  const elapsed = performance.now() - charging;
+  if (elapsed > 140) { rollBtn.classList.add('charging'); rollBtn.style.setProperty('--p', String(Math.min(1, elapsed / 1200))); }
   requestAnimationFrame(chargeTick);
 }
 rollBtn.onpointerdown = e => {
   if (rollBtn.disabled || e.button > 0) return;
   rollBtn.setPointerCapture(e.pointerId);
-  charging = performance.now(); rollBtn.classList.add('charging'); chargeTick();
+  charging = performance.now(); chargeTick();
   stopRattle = Sound.rattle();
 };
 rollBtn.onpointerup = () => {
   if (charging == null) return;
-  myPower = 0.25 + 0.75 * Math.min(1, (performance.now() - charging) / 1200);
+  const elapsed = performance.now() - charging;
+  myPower = elapsed < 180 ? 0.55 : 0.35 + 0.65 * Math.min(1, elapsed / 1200);
   charging = null; rollBtn.classList.remove('charging'); rollBtn.style.removeProperty('--p'); stopRattle();
   act({ t: 'roll' });
 };
-rollBtn.onpointercancel = () => { if (charging != null && performance.now() - charging > 120) return rollBtn.onpointerup!(new PointerEvent('pointerup')); stopRattle(); charging = null; rollBtn.classList.remove('charging'); rollBtn.style.removeProperty('--p'); };
-rollBtn.oncontextmenu = e => e.preventDefault(); // 모바일 길게 누르기 메뉴 방지
-rollBtn.onclick = e => { if (e.detail === 0) { myPower = 0.5; act({ t: 'roll' }); } };
+rollBtn.onpointercancel = () => { if (charging != null && performance.now() - charging > 80) return rollBtn.onpointerup!(new PointerEvent('pointerup')); stopRattle(); charging = null; rollBtn.classList.remove('charging'); rollBtn.style.removeProperty('--p'); };
+rollBtn.oncontextmenu = e => e.preventDefault();
+rollBtn.onclick = e => { if (e.detail === 0) { myPower = 0.55; act({ t: 'roll' }); } };
 
-// ---------- 대화상자 ----------
+// ---------- 대화상자 (C1: 비주얼 카드 칩 피커 — 라디오 기반이라 접근성·자동화 테스트 모두 호환) ----------
 const dlg = $<HTMLDialogElement>('#dlg');
 dlg.oncancel = e => { if (dlg.dataset.kind === 'refute') e.preventDefault(); };
 function openDlg(kind: string, build: (f: HTMLFormElement) => void) {
@@ -1258,36 +1653,54 @@ function openDlg(kind: string, build: (f: HTMLFormElement) => void) {
   const f = el('form'); f.method = 'dialog'; build(f); dlg.append(f);
   if (!dlg.open) dlg.showModal();
 }
-function selectOf(g: G.View, kind: G.Kind) {
-  const s = el('select'); s.name = kind;
-  for (const id of G.allCards(g.map)[kind]) {
-    const owner = g.players.findIndex((_, j) => memo?.cells[`${id}|${j}`] === '✓');
-    s.append(new Option(cn(g, id) + (owner < 0 ? '' : `  — ✓ ${owner === g.me ? '내 카드' : nm(g, owner)}`), id));
+function chipGroupOf(g: G.View, kind: G.Kind, title: string, forbidHand: boolean): { el: HTMLElement; value: () => string } {
+  const me = g.players[g.me], wrap = el('div', 'pgrp'), grid = el('div', 'pchips');
+  wrap.append(el('div', 'pgrp-title', title), grid);
+  let picked = '';
+  const cards = G.allCards(g.map)[kind];
+  const radios: HTMLInputElement[] = [];
+  for (const id of cards) {
+    const dis = forbidHand && !!me.hand?.includes(id);
+    const lb = el('label', 'pchip');
+    const inp = el('input'); inp.type = 'radio'; inp.name = kind; inp.value = id; inp.disabled = dis;
+    const tag = noteChipTag(g, id);
+    const artUrl = asset(g.theme, id);
+    lb.append(inp);
+    if (artUrl) {
+      const im = new Image(); im.className = 'pthumb' + (kind === 'r' ? '' : ' contain'); im.src = artUrl; im.alt = '';
+      lb.append(im);
+    }
+    lb.append(el('span', 'pname', cn(g, id)));
+    if (dis) lb.append(el('span', 'ptag me', '내 카드'));
+    else if (tag.text) lb.append(el('span', 'ptag ' + tag.cls, tag.text === '★' ? '★ 유력' : tag.text));
+    inp.onchange = () => { if (inp.checked) picked = id; };
+    radios.push(inp); grid.append(lb);
   }
-  return s;
+  // 유력 후보(★)가 있으면 첫 유력 후보를 기본 선택, 아니면 첫 활성화 항목
+  const prefer = radios.find(r => !r.disabled && noteChipTag(g, r.value as G.Card).cls === 'hot') ?? radios.find(r => !r.disabled);
+  if (prefer) { prefer.checked = true; picked = prefer.value; }
+  return { el: wrap, value: () => picked };
 }
 function openPick(kind: 'suggest' | 'accuse') {
   const g = S?.game; if (!g) return;
   const me = g.players[g.me];
-  const o = isOrig(g);
+  const o = isOrig(g), noBluff = kind === 'suggest' && !g.opts.bluff;
   openDlg(kind, f => {
     f.append(el('h2', '', kind === 'suggest' ? (o ? '🔎 가설 · 현장 검증' : '🔎 추리') : (o ? '⚖️ 결론 보고' : '⚖️ 최종 고발')));
     f.append(el('p', 'sub', kind === 'suggest' ? `${o ? '현장' : '장소'}: ${G.THEMES[g.theme].r[G.roomOf(me.pos!)]}`
       : o ? '결론 보고는 단 한 번. 틀리면 수사에서 빠지지만 반증은 끝까지 해요. 맞으면 사건 종결!' : '틀리면 탈락해요. 정답이면 바로 승리!'));
-    const s = selectOf(g, 's'), w = selectOf(g, 'w'), r = selectOf(g, 'r');
-    f.append(s, w); if (kind === 'accuse') f.append(r);
-    if (kind === 'suggest') f.append(el('p', 'sub', '💡 누가 가졌는지 이미 아는 카드(✓)를 섞어 지목하면, 나머지 카드의 정보를 얻기 쉬워요.'));
-    if (kind === 'suggest' && !g.opts.bluff) {
-      for (const sel of [s, w]) for (const o of sel.options) if (me.hand?.includes(o.value)) { o.disabled = true; o.text += ' (내 카드 · 블러핑 금지)'; }
-      for (const sel of [s, w]) { const ok = [...sel.options].find(o => !o.disabled); if (ok) sel.value = ok.value; }
-      f.append(el('p', 'sub', '🚫 블러핑 금지 방: 내 손의 카드는 지목할 수 없어요'));
-    } else if (kind === 'suggest') f.append(el('p', 'sub', '🎭 내 카드를 일부러 섞어 블러핑할 수도 있어요'));
+    const s = chipGroupOf(g, 's', '👤 인물 선택', noBluff);
+    const w = chipGroupOf(g, 'w', '🗡️ 도구 선택', noBluff);
+    const r = kind === 'accuse' ? chipGroupOf(g, 'r', '🚪 장소 선택', false) : null;
+    f.append(s.el, w.el); if (r) f.append(r.el);
+    if (kind === 'suggest' && noBluff) f.append(el('p', 'sub', '🚫 블러핑 금지 방: 내 손의 카드는 지목할 수 없어요'));
+    else if (kind === 'suggest') f.append(el('p', 'sub', '🎭 내 카드를 섞어 블러핑하거나 ★ 유력 후보를 골라 검증하세요'));
     if (kind === 'suggest' && o) f.append(el('p', 'sub', '👣 지목한 용의자에게 담당 탐정이 있으면 그 탐정도 이 방으로 입회해요'));
     const row = el('div', 'row'), ok = el('button', kind === 'accuse' ? 'danger' : '', kind === 'suggest' ? (o ? '검증하기' : '추리하기') : (o ? '보고하기' : '고발하기')), no = el('button', 'ghost', '취소');
     no.value = 'cancel'; row.append(no, ok); f.append(row);
     ok.onclick = e => {
       e.preventDefault();
-      act(kind === 'suggest' ? { t: 'suggest', s: s.value, w: w.value } : { t: 'accuse', s: s.value, w: w.value, r: r.value });
+      act(kind === 'suggest' ? { t: 'suggest', s: s.value(), w: w.value() } : { t: 'accuse', s: s.value(), w: w.value(), r: r!.value() });
       dlg.close();
     };
   });
@@ -1375,191 +1788,413 @@ function endingScene(theme: G.ThemeKey, env: G.Triple): HTMLElement | null {
   return box;
 }
 
-// ---------- 메모지 ----------
+// ---------- 메모지 (N1 봉투 요약 · N2 카드형 보기 · N3 논리 추론 도우미 + 단서 그룹 ?1/?2) ----------
 type Mark = '' | '✗' | '✓' | '?';
-/** 자동 메모: hint = 확실한 것 + 흐린 ? 단서, sure = 확실한 것만, off = 전부 직접(실제 클루처럼) */
-type AutoMode = 'hint' | 'sure' | 'off';
+/** 자동 메모: assist = 확실 + 단서(?k) + 논리 추론 제안, hint = 확실 + 단서(?k), sure = 확실한 것만, off = 전부 직접 */
+type AutoMode = 'assist' | 'hint' | 'sure' | 'off';
+interface ClueGroup { no: number; id: number; by: number; from: number; cards: [G.Card, G.Card, G.Card] }
 interface Memo { cells: Record<string, Mark>; strike: Record<string, boolean>; note: string; auto: boolean | AutoMode; applied: Record<string, 1>; hint?: Record<string, 1> }
 const MARKS: Mark[] = ['', '✗', '✓', '?'], FREE = ['x0', 'x1'];
-let memo: Memo | null = null, memoKey = '';
+let memo: Memo | null = null, memoKey = '', clueGroups: ClueGroup[] = [];
+let memoFilter: 'all' | G.Kind = 'all';
+let memoCardView = (() => {
+  try {
+    const v = localStorage.getItem('wd_memoview');
+    if (v === 'card') return true;
+    if (v === 'table') return false;
+  } catch { /* ignore */ }
+  return store.get('wd_memocard', false);
+})();
 const saveMemo = () => store.set(memoKey, memo);
+
+function computeClueGroups(g: G.View) {
+  clueGroups = [];
+  let sug: { from: number; cards: [G.Card, G.Card, G.Card] } | null = null;
+  for (const e of g.log) {
+    if (e.t === 'suggest') sug = { from: e.p, cards: [e.s, e.w, e.r] };
+    if (e.t === 'shown' && !e.card && sug) {
+      clueGroups.push({ no: clueGroups.length + 1, id: e.id, by: e.p, from: sug.from, cards: sug.cards });
+    }
+  }
+}
 function renderMemo(g: G.View) {
+  computeClueGroups(g);
   const k = `wd_memo_${S?.code}_${g.seed}`;
   if (memoKey !== k) {
-    // 지난 판 노트는 이 기기에만 남는데, 쌓이지 않게 최근 3판만 남기고 지움
     try { const old = Object.keys(localStorage).filter(x => x.startsWith('wd_memo_') && x !== k); if (old.length > 2) old.slice(0, old.length - 2).forEach(x => localStorage.removeItem(x)); } catch { /* 저장소 없음 */ }
-    memoKey = k; memo = store.get<Memo>(k, { cells: {}, strike: {}, note: '', auto: store.get<AutoMode>('wd_automode', 'hint'), applied: {} });
-    if (typeof memo.auto === 'boolean') memo.auto = memo.auto ? 'sure' : 'off'; // 예전 저장 형식
+    memoKey = k; memo = store.get<Memo>(k, { cells: {}, strike: {}, note: '', auto: store.get<AutoMode>('wd_automode', 'assist'), applied: {} });
+    if (typeof memo.auto === 'boolean') memo.auto = memo.auto ? 'sure' : 'off';
     $<HTMLSelectElement>('#automode').value = memo.auto;
+    $in('#note').value = memo.note ?? '';
+    hlCards.clear(); $('#cluepop').hidden = true;
     buildMemo(g);
   }
   const M = memo!;
-  if (M.auto === 'off') return;
-  let ch = false;
-  const mark = (card: G.Card, owner: number) => { g.players.forEach((_, j) => (M.cells[`${card}|${j}`] = j === owner ? '✓' : '✗')); ch = true; };
-  for (const c of g.players[g.me].hand ?? []) if (!M.applied['h' + c]) { mark(c, g.me); M.strike[c] = true; M.applied['h' + c] = 1; }
-  for (const c of g.open) if (!M.applied['o' + c]) { g.players.forEach((_, j) => (M.cells[`${c}|${j}`] = '✗')); M.strike[c] = true; M.applied['o' + c] = 1; ch = true; }
-  for (const e of g.log) if (e.t === 'shown' && e.card && !M.applied['s' + e.card]) { mark(e.card, e.p); M.applied['s' + e.card] = 1; }
-  // 반박 못 하고 넘긴 사람: 지목된 세 장 모두 그 사람에게 없음 → ✗ (이미 ✓인 칸은 그대로)
-  g.log.forEach(e => {
-    if (e.t !== 'pass') return;
-    const key = `p${e.p}|${e.s}${e.w}${e.r}`; if (M.applied[key]) return; // 기록은 최근 40개만 오므로 위치 대신 내용으로 표시
-    for (const c of [e.s, e.w, e.r]) if (M.cells[`${c}|${e.p}`] !== '✓') M.cells[`${c}|${e.p}`] = '✗';
-    M.applied[key] = 1; ch = true;
-  });
-  // 단서: 남끼리 보여 줬을 때(카드는 모름) → 보여 준 사람 칸, 지목된 세 장에 흐린 ? (확실한 표시가 있으면 안 보임)
-  let sug: G.Triple | null = null;
-  for (const e of g.log) {
-    if (e.t === 'suggest') sug = { s: e.s, w: e.w, r: e.r };
-    if (e.t !== 'shown' || e.card || !sug) continue;
-    const key = `q${e.id}`; if (M.applied[key]) continue;
-    M.hint ??= {}; for (const c of [sug.s, sug.w, sug.r]) M.hint[`${c}|${e.p}`] = 1;
-    M.applied[key] = 1; ch = true;
+  if (M.auto !== 'off') {
+    let ch = false;
+    const mark = (card: G.Card, owner: number) => { g.players.forEach((_, j) => (M.cells[`${card}|${j}`] = j === owner ? '✓' : '✗')); M.strike[card] = true; ch = true; };
+    for (const c of g.players[g.me].hand ?? []) if (!M.applied['h' + c]) { mark(c, g.me); M.applied['h' + c] = 1; }
+    for (const c of g.open) if (!M.applied['o' + c]) { g.players.forEach((_, j) => (M.cells[`${c}|${j}`] = '✗')); M.strike[c] = true; M.applied['o' + c] = 1; ch = true; }
+    for (const e of g.log) if (e.t === 'shown' && e.card && !M.applied['s' + e.card]) { mark(e.card, e.p); M.applied['s' + e.card] = 1; }
+    g.log.forEach(e => {
+      if (e.t !== 'pass') return;
+      const key = `p${e.p}|${e.s}${e.w}${e.r}`; if (M.applied[key]) return;
+      for (const c of [e.s, e.w, e.r]) if (M.cells[`${c}|${e.p}`] !== '✓') M.cells[`${c}|${e.p}`] = '✗';
+      M.applied[key] = 1; ch = true;
+    });
+    for (const cg of clueGroups) {
+      const key = `q${cg.id}`; if (M.applied[key]) continue;
+      M.hint ??= {}; for (const c of cg.cards) M.hint[`${c}|${cg.by}`] = 1;
+      M.applied[key] = 1; ch = true;
+    }
+    for (const e of g.log) {
+      if (e.t !== 'intel' || !e.card || M.applied['s' + e.card]) continue;
+      const owner = e.kind === 'tap' ? e.a : e.from;
+      if (owner == null) { g.players.forEach((_, j) => (M.cells[`${e.card}|${j}`] = '✗')); ch = true; }
+      else mark(e.card, owner);
+      M.applied['s' + e.card] = 1;
+    }
+    if (ch) saveMemo();
   }
-  for (const e of g.log) {
-    if (e.t !== 'intel' || !e.card || M.applied['s' + e.card]) continue;
-    const owner = e.kind === 'tap' ? e.a : e.from;
-    if (owner == null) { g.players.forEach((_, j) => (M.cells[`${e.card}|${j}`] = '✗')); ch = true; } // 아무도 없음 → 봉투 후보
-    else mark(e.card, owner);
-    M.applied['s' + e.card] = 1;
-  }
-  if (ch) { saveMemo(); paintMemo(); }
+  paintMemo();
 }
-/** 추리 노트 열 순서: 나 먼저, 그다음 내 왼쪽(반박 순서)부터 차례로 — 모드·화면 크기와 상관없이 같음 */
 const memoCols = (g: G.View) => g.players.map((_, k) => (g.me + k) % g.players.length);
 function buildMemo(g: G.View) {
   const t = $('#memo'); t.innerHTML = '';
-  const head = el('thead'), hr = el('tr'); hr.append(el('th'));
+  const head = el('thead'), hr = el('tr'); hr.append(el('th', '', '카드'));
   const cols = memoCols(g);
   for (const j of cols) { const p = g.players[j], th = el('th', j === g.me ? 'mecol' : '', j === g.me ? '나' : p.name); th.title = p.name; hr.append(th); }
   for (const _ of FREE) { const th = el('th', 'free', '·'); th.title = '자유 칸'; hr.append(th); }
   head.append(hr); t.append(head);
   const body = el('tbody'), all = G.allCards(g.map);
   for (const [k, label] of [['s', '인물은?'], ['w', '도구는?'], ['r', '장소는?']] as const) {
-    const sec = el('tr', 'sec'), th = el('th', '', label); th.colSpan = g.players.length + 1 + FREE.length; sec.append(th); body.append(sec);
+    const sec = el('tr', 'sec'); sec.dataset.cat = k; const th = el('th', '', label); th.colSpan = g.players.length + 1 + FREE.length; sec.append(th); body.append(sec);
     for (const c of all[k]) {
-      const tr = el('tr'); tr.dataset.card = c; tr.append(el('th', 'rowname', cn(g, c)));
+      const tr = el('tr'); tr.dataset.card = c; tr.dataset.cat = k; tr.append(el('th', 'rowname', cn(g, c)));
       [...cols, ...FREE].forEach(j => { const td = el('td', j === g.me ? 'mecol' : ''); td.dataset.k = `${c}|${j}`; tr.append(td); });
       body.append(tr);
     }
   }
   t.append(body); paintMemo();
 }
-function paintMemo() {
+function cellClue(card: G.Card, p: number): ClueGroup | undefined {
+  return clueGroups.find(cg => cg.by === p && cg.cards.includes(card));
+}
+function isCandidate(g: G.View, c: G.Card): boolean {
+  if (!memo) return true;
+  if (memo.strike[c] || g.open.includes(c)) return false;
+  return !g.players.some((_, j) => memo!.cells[`${c}|${j}`] === '✓');
+}
+function renderMemoExtras(g: G.View) {
   if (!memo) return;
-  const hints = memo.auto === 'hint' ? memo.hint ?? {} : {};
-  for (const td of document.querySelectorAll<HTMLElement>('#memo td')) {
-    const v = memo.cells[td.dataset.k!] || '', h = !v && !!hints[td.dataset.k!];
-    td.textContent = v || (h ? '?' : ''); td.dataset.m = v; td.classList.toggle('hintq', h);
+  const all = G.allCards(g.map);
+  // N1: 상단 봉투 유력 후보 3슬롯
+  const sum = $('#memosum'); sum.replaceChildren();
+  for (const [k, ic, lb] of [['s', '👤', '범인'], ['w', '🗡️', '도구'], ['r', '🚪', '장소']] as const) {
+    const left = all[k].filter(c => isCandidate(g, c));
+    const solved = left.length === 1;
+    const box = el('div', 'sum-slot' + (solved ? ' solved' : ''));
+    box.append(el('small', '', `${ic} ${lb}`), el('b', '', solved ? `★ ${cn(g, left[0])}` : `후보 ${left.length}개`));
+    sum.append(box);
   }
-  for (const tr of document.querySelectorAll<HTMLElement>('#memo tr[data-card]')) tr.classList.toggle('strike', !!memo.strike[tr.dataset.card!]);
+  // N3: 논리 추론 어시스트 배너 (assist 모드일 때)
+  const lbar = $('#logicbar');
+  let ded: { cg: ClueGroup; card: G.Card } | null = null;
+  if (memo.auto === 'assist') {
+    for (const cg of clueGroups) {
+      if (cg.cards.some(c => memo!.cells[`${c}|${cg.by}`] === '✓')) continue;
+      const alive = cg.cards.filter(c => memo!.cells[`${c}|${cg.by}`] !== '✗');
+      if (alive.length === 1) { ded = { cg, card: alive[0] }; break; }
+    }
+  }
+  lbar.hidden = !ded;
+  if (ded) {
+    const { cg, card } = ded;
+    lbar.replaceChildren();
+    const txt = el('div'); txt.append(el('b', '', `💡 추론 발견 (?${cg.no})`), ` ${nm(g, cg.by)} → ${cn(g, card)} 보유 확정!`);
+    const apply = el('button', '', '✓ 반영'); apply.type = 'button';
+    apply.onclick = () => {
+      if (!memo) return;
+      g.players.forEach((_, j) => (memo!.cells[`${card}|${j}`] = j === cg.by ? '✓' : '✗'));
+      memo.strike[card] = true; saveMemo(); paintMemo(); renderLog(g);
+      toast(`${cn(g, card)} = ${nm(g, cg.by)} 보유로 반영했어요`);
+    };
+    lbar.append(txt, apply);
+  }
+  // N2: 닉네임 2단 카드형 보기 렌더링 (설정 모달에서 표형/카드형 전환)
+  const mc = $('#memocards'), tbl = $('#memo');
+  mc.hidden = !memoCardView; tbl.hidden = memoCardView;
+  const vh = document.querySelector<HTMLElement>('#memoviewHint');
+  if (vh) vh.textContent = memoCardView ? '카드형 · ⚙' : '표형 · ⚙';
+  if (!memoCardView) return;
+  const cols = memoCols(g), showHints = memo.auto === 'hint' || memo.auto === 'assist';
+  mc.replaceChildren();
+  for (const [k, label] of [['s', '인물은?'], ['w', '도구는?'], ['r', '장소는?']] as const) {
+    if (memoFilter !== 'all' && memoFilter !== k) continue;
+    mc.append(el('div', 'mc-sec', label));
+    for (const c of all[k]) {
+      const struck = !!memo.strike[c], cand = isCandidate(g, c);
+      const row = el('div', 'mc-row' + (struck ? ' strike' : '') + (cand && !struck ? ' hot' : '') + (hlCards.has(c) ? ' hl' : ''));
+      const left = el('div', 'mc-left');
+      left.append(el('i', 'mc-bar k-' + k), el('span', 'mc-name', cn(g, c)));
+      left.onclick = () => { memo!.strike[c] = !memo!.strike[c]; saveMemo(); paintMemo(); renderLog(g); };
+      const dots = el('div', 'mc-dots');
+      for (const j of cols) {
+        const key = `${c}|${j}`, v = memo.cells[key] || '';
+        const cg = !v && showHints ? cellClue(c, j) : undefined;
+        const who = j === g.me ? '나' : nm(g, j);
+        const valText = v || (cg ? `?${cg.no}` : '·');
+        const b = el('button', 'mc-btn' + (v === '✓' ? ' ok' : v === '✗' ? ' no' : (v === '?' || cg) ? ' q' : ''));
+        b.type = 'button'; b.title = `${nm(g, j)} — 눌러서 표시 변경`;
+        b.append(el('span', 'mc-who', who), el('b', 'mc-val', valText));
+        b.onclick = () => {
+          if (cg && !v) {
+            const pop = $('#cluepop'); pop.hidden = false;
+            pop.textContent = `🔎 단서 ?${cg.no} · ${nm(g, cg.from)}의 추리에서 ${nm(g, cg.by)}가 공개: ${cg.cards.map(x => cn(g, x)).join(' · ')} 중 1장 보유`;
+          }
+          memo!.cells[key] = MARKS[(MARKS.indexOf(memo!.cells[key] || '') + 1) % MARKS.length];
+          saveMemo(); paintMemo(); renderLog(g);
+        };
+        dots.append(b);
+      }
+      row.append(left, dots); mc.append(row);
+    }
+  }
+}
+function paintMemo() {
+  if (!memo || !S?.game) return;
+  const g = S.game, showHints = memo.auto === 'hint' || memo.auto === 'assist';
+  const hints = showHints ? memo.hint ?? {} : {};
+  for (const td of document.querySelectorAll<HTMLElement>('#memo td')) {
+    const k = td.dataset.k!, [card, col] = k.split('|');
+    const v = memo.cells[k] || '', cg = !v && showHints && /^\d+$/.test(col) ? cellClue(card as G.Card, +col) : undefined;
+    const h = !v && (!!cg || !!hints[k]);
+    td.textContent = v || (cg ? `?${cg.no}` : h ? '?' : '');
+    td.dataset.m = v; td.classList.toggle('hintq', h);
+    td.title = cg ? `단서 ?${cg.no}: ${nm(g, cg.by)}가 [${cg.cards.map(x => cn(g, x)).join('·')}] 중 1장 공개` : '';
+  }
+  for (const tr of document.querySelectorAll<HTMLElement>('#memo tr[data-cat]')) {
+    tr.hidden = memoFilter !== 'all' && tr.dataset.cat !== memoFilter;
+    const c = tr.dataset.card as G.Card | undefined;
+    if (!c) continue;
+    tr.classList.toggle('strike', !!memo.strike[c]);
+    tr.classList.toggle('hot', isCandidate(g, c));
+    tr.classList.toggle('hl', hlCards.has(c));
+  }
+  renderMemoExtras(g);
 }
 $('#memo').onclick = e => {
-  if (!memo) return;
-  const tg = e.target as HTMLElement, td = tg.closest<HTMLElement>('td'), rn = tg.closest<HTMLElement>('.rowname');
-  if (td) { const k = td.dataset.k!; memo.cells[k] = MARKS[(MARKS.indexOf(memo.cells[k] || '') + 1) % MARKS.length]; }
+  if (!memo || !S?.game) return;
+  const g = S.game, tg = e.target as HTMLElement, td = tg.closest<HTMLElement>('td'), rn = tg.closest<HTMLElement>('.rowname');
+  if (td) {
+    const k = td.dataset.k!, [card, col] = k.split('|');
+    const cg = !memo.cells[k] && /^\d+$/.test(col) ? cellClue(card as G.Card, +col) : undefined;
+    if (cg) {
+      const pop = $('#cluepop'); pop.hidden = false;
+      pop.textContent = `🔎 단서 ?${cg.no} · ${nm(g, cg.from)}의 추리에서 ${nm(g, cg.by)}가 공개: ${cg.cards.map(x => cn(g, x)).join(' · ')} 중 1장 보유`;
+    }
+    memo.cells[k] = MARKS[(MARKS.indexOf(memo.cells[k] || '') + 1) % MARKS.length];
+  }
   else if (rn) { const c = rn.parentElement!.dataset.card!; memo.strike[c] = !memo.strike[c]; }
   else return;
-  saveMemo(); paintMemo();
+  saveMemo(); paintMemo(); renderLog(g);
 };
 $('#note').oninput = e => { if (memo) { memo.note = (e.target as HTMLInputElement).value; saveMemo(); } };
 $('#automode').onchange = e => {
-  const v = (e.target as HTMLSelectElement).value as AutoMode; store.set('wd_automode', v); // 다음 판에도 같은 방식
-  if (memo) { memo.auto = v; saveMemo(); if (S?.game) renderMemo(S.game); paintMemo(); }
+  const v = (e.target as HTMLSelectElement).value as AutoMode; store.set('wd_automode', v);
+  if (memo) { memo.auto = v; saveMemo(); if (S?.game) { renderMemo(S.game); renderLog(S.game); } }
+};
+for (const b of document.querySelectorAll<HTMLButtonElement>('#memofilter button')) b.onclick = () => {
+  memoFilter = b.dataset.mf as 'all' | G.Kind;
+  for (const x of document.querySelectorAll('#memofilter button')) x.classList.toggle('on', x === b);
+  paintMemo();
+};
+for (const b of document.querySelectorAll<HTMLButtonElement>('#logfilter button')) b.onclick = () => {
+  logFilter = b.dataset.lf as LogFilter;
+  for (const x of document.querySelectorAll('#logfilter button')) x.classList.toggle('on', x === b);
+  if (S?.game) renderLog(S.game);
 };
 
-// ---------- 메모 드로어: 슬라이드 + 드래그 ----------
-const dr = $('#drawer'), hd = $('#handle');
-const vertical = () => matchMedia('(max-width:760px)').matches;
-let drag: { v: boolean; size: number; start: number; base: number; moved: number; off: number } | null = null;
-hd.onpointerdown = e => {
-  hd.setPointerCapture(e.pointerId);
-  const v = vertical(), size = v ? dr.offsetHeight : dr.offsetWidth, base = dr.classList.contains('open') ? 0 : size;
-  drag = { v, size, start: v ? e.clientY : e.clientX, base, moved: 0, off: base };
-  dr.classList.add('dragging');
-};
-hd.onpointermove = e => {
-  if (!drag) return;
-  const d = (drag.v ? e.clientY : e.clientX) - drag.start;
-  drag.moved = Math.max(drag.moved, Math.abs(d));
-  drag.off = Math.min(drag.size, Math.max(0, drag.base + d));
-  dr.style.transform = `translate${drag.v ? 'Y' : 'X'}(${drag.off}px)`;
-};
-hd.onpointerup = hd.onpointercancel = () => {
-  if (!drag) return;
-  dr.classList.remove('dragging'); dr.style.transform = '';
-  dr.classList.toggle('open', drag.moved < 6 ? !dr.classList.contains('open') : drag.off < drag.size / 2);
-  drag = null;
-};
-hd.onclick = e => { if (e.detail === 0) dr.classList.toggle('open'); }; // 키보드 Enter/Space
-$('#closememo').onclick = () => dr.classList.remove('open');
-const syncTabs = () => {
-  const t = dr.dataset.tab ?? 'memo', open = dr.classList.contains('open');
-  for (const b of document.querySelectorAll<HTMLElement>('.dtabs [data-tab]')) b.classList.toggle('on', b.dataset.tab === t);
-  for (const b of document.querySelectorAll<HTMLElement>('#dockside [data-tab]')) b.classList.toggle('on', open && b.dataset.tab === t);
-};
-new MutationObserver(syncTabs).observe(dr, { attributes: true, attributeFilter: ['class', 'data-tab'] });
-for (const b of document.querySelectorAll<HTMLElement>('.dtabs [data-tab]')) b.onclick = () => { dr.dataset.tab = b.dataset.tab; };
-// 폰 스와이프: 머리줄(손잡이)을 위로 = 크게, 아래로 = 작게 → 닫기 / 내용을 좌우로 = 추리 노트 ↔ 수사 일지
+// ---------- 3-Tier 반응형 워크스페이스 제어 (M3 3단 시트 · 배치 4 어댑티브 스플릿 · 배치 2 테이블탑 독) ----------
+const gameEl = $('#game');
+const tier3MQ = matchMedia('(min-aspect-ratio: 23/20) and (min-width: 1280px)');
+const portMQ = matchMedia('(max-aspect-ratio: 23/20)');
+function syncTierDom() {
+  const dst = tier3MQ.matches ? $('#rail') : $('#cardsmeta');
+  for (const id of ['#assignbox', '#rolebox', '#openrow']) {
+    const node = $(id);
+    if (node.parentElement !== dst) dst.append(node);
+  }
+}
+tier3MQ.addEventListener('change', syncTierDom);
+syncTierDom();
+
+// Tier 1 (M3 3단 연속 시트): 실시간 60fps 드래그 (단수 표기 없음)
+let m3Step: 1 | 2 | 3 = 1;
+const sheetEl = $('#sheet');
+function paintM3Grip(step: 1 | 2 | 3) {
+  const lbl = $('#m3grip .m3lbl');
+  lbl.textContent = step === 1 ? '▲ 추리 노트 · 내 카드 열기' : step === 2 ? '▲ 끝까지 올려 전체 보기' : '▼ 내려서 보드 보기';
+}
+function m3Detents() {
+  const gh = gameEl.clientHeight || innerHeight;
+  const padB = parseFloat(getComputedStyle(sheetEl).paddingBottom) || 6;
+  const h1 = Math.max(96, Math.round($('#m3grip').offsetHeight + $('#cmdbox').offsetHeight + padB + 2));
+  const wide = innerWidth >= 640;
+  const h2 = Math.max(h1 + 150, Math.round(gh * (wide ? 0.48 : 0.55)));
+  const h3 = Math.max(h2 + 120, Math.round(gh * (wide ? 0.82 : 0.86)));
+  return { h1, h2, h3 };
+}
+// 1단 시트 높이가 바뀔 때(방 숏컷 칩 등장 등)만 보드 아래 여백(--m3h1)을 맞춰 1단에서는 보드가 가리지 않게
+function syncM3Base() {
+  if (!portMQ.matches || gameEl.hidden) return;
+  gameEl.style.setProperty('--m3h1', m3Detents().h1 + 'px');
+}
+new ResizeObserver(syncM3Base).observe($('#cmdbox'));
+portMQ.addEventListener('change', syncM3Base);
+let m3AnimT: ReturnType<typeof setTimeout> | undefined;
+function setM3(step: 1 | 2 | 3, animateFrom?: number) {
+  clearTimeout(m3AnimT);
+  const { h1, h2, h3 } = m3Detents();
+  const targetH = step === 1 ? h1 : step === 2 ? h2 : h3;
+  const fromH = animateFrom ?? sheetEl.getBoundingClientRect().height;
+  m3Step = step;
+  paintM3Grip(step);
+  if (!portMQ.matches) {
+    gameEl.dataset.m3 = String(step); sheetEl.classList.remove('m3drag', 'm3peek'); sheetEl.style.height = '';
+    return;
+  }
+  // 1단으로 내려갈 때도 height: auto로 툭 끊기지 않고 픽셀 높이로 부드럽게 내려간 뒤 정리
+  sheetEl.classList.add('m3drag');
+  if (step === 1 && fromH > h1 + 8) sheetEl.classList.add('m3peek');
+  sheetEl.style.height = `${fromH}px`;
+  gameEl.dataset.m3 = String(step);
+  void sheetEl.offsetHeight;
+  sheetEl.classList.remove('m3drag');
+  sheetEl.style.height = `${targetH}px`;
+  m3AnimT = setTimeout(() => {
+    sheetEl.classList.remove('m3peek');
+    if (m3Step === 1) sheetEl.style.height = '';
+    else sheetEl.style.height = '';
+  }, 380);
+}
 {
-  const sheet = dr.querySelector<HTMLElement>('.sheet')!, TABS = ['memo', 'log'];
-  const phone = () => matchMedia('(max-aspect-ratio:23/20) and (max-width:639px)').matches;
-  let sw: { x: number; y: number; head: boolean; top: number; t: number; vy: number; ly: number; lt: number } | null = null;
-  const minTop = () => $('header').getBoundingClientRect().bottom + 6;
-  sheet.addEventListener('pointerdown', e => {
-    if (!phone() || (e.target as HTMLElement).closest('button,select,input,textarea')) return;
-    const head = !!(e.target as HTMLElement).closest('.grab,.sheethead');
-    sw = { x: e.clientX, y: e.clientY, head, top: dr.getBoundingClientRect().top, t: performance.now(), vy: 0, ly: e.clientY, lt: performance.now() };
-    if (head) { sheet.setPointerCapture(e.pointerId); dr.classList.add('sdrag'); }
-  });
-  sheet.addEventListener('pointermove', e => {
-    if (!sw?.head) return;
-    const now = performance.now(), dy = e.clientY - sw.y;
-    sw.vy = (e.clientY - sw.ly) / Math.max(1, now - sw.lt); sw.ly = e.clientY; sw.lt = now; // 손을 떼기 직전 속도(px/ms)
-    if (dy < 0) { dr.style.top = Math.max(minTop(), sw.top + dy) + 'px'; dr.style.transform = 'none'; } // 위로: 시트가 커짐
-    else { dr.style.top = sw.top + 'px'; dr.style.transform = `translateY(${dy}px)`; }              // 아래로: 시트가 내려감
-  });
-  sheet.addEventListener('pointerup', e => {
-    if (!sw) return; const dx = e.clientX - sw.x, dy = e.clientY - sw.y, head = sw.head, vy = sw.vy; sw = null;
-    if (head) {
-      dr.classList.remove('sdrag');
-      const flick = Math.abs(vy) > 0.5;
-      if (dy < -40 || (flick && vy < 0)) dr.classList.add('tall');
-      else if (dy > 40 || (flick && vy > 0)) { if (dr.classList.contains('tall') && dy < 260) dr.classList.remove('tall'); else { dr.classList.remove('open', 'tall'); } }
-      store.set('wd_tallmemo', dr.classList.contains('tall'));
-      dr.style.top = ''; dr.style.transform = ''; // 손가락 위치에서 정해진 자리로 CSS 전환이 부드럽게 이어짐
+  const handles = [$('#m3grip'), $('#wstabs')];
+  let dr: { id: number; y0: number; startH: number; curH: number; lastY: number; lastT: number; vy: number; moved: boolean; h1: number; h2: number; h3: number; fromTabs: boolean } | null = null;
+  let raf = 0;
+  const onDown = (e: PointerEvent, fromTabs: boolean) => {
+    if (!portMQ.matches) return;
+    if (fromTabs && (e.target as HTMLElement).closest('button') && m3Step === 1) return;
+    clearTimeout(m3AnimT);
+    const { h1, h2, h3 } = m3Detents(), startH = sheetEl.getBoundingClientRect().height;
+    dr = { id: e.pointerId, y0: e.clientY, startH, curH: startH, lastY: e.clientY, lastT: performance.now(), vy: 0, moved: false, h1, h2, h3, fromTabs };
+    if (!fromTabs) (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+  const onMove = (e: PointerEvent) => {
+    if (!dr || e.pointerId !== dr.id) return;
+    const dy = e.clientY - dr.y0;
+    if (!dr.moved) {
+      if (Math.abs(dy) < 6) return;
+      dr.moved = true;
+      if (dr.fromTabs) $('#wstabs').setPointerCapture(e.pointerId);
+      sheetEl.classList.add('m3drag');
+    }
+    const now = performance.now(), dt = Math.max(1, now - dr.lastT);
+    dr.vy = dr.vy * 0.4 + ((e.clientY - dr.lastY) / dt) * 0.6;
+    dr.lastY = e.clientY; dr.lastT = now;
+    // 끝 지점(h1 아래, h3 위)에서는 부드러운 고무줄 저항감
+    const raw = dr.startH - dy;
+    dr.curH = raw < dr.h1 ? dr.h1 - (dr.h1 - raw) * 0.22 : raw > dr.h3 ? dr.h3 + (raw - dr.h3) * 0.2 : raw;
+    if (!raf) raf = requestAnimationFrame(() => {
+      raf = 0; if (!dr) return;
+      sheetEl.style.height = `${dr.curH}px`;
+      sheetEl.classList.toggle('m3peek', dr.curH > dr.h1 + 16);
+      const t12 = dr.h1 + (dr.h2 - dr.h1) * 0.42, t23 = dr.h2 + (dr.h3 - dr.h2) * 0.58;
+      const previewStep: 1 | 2 | 3 = dr.curH < t12 ? 1 : dr.curH < t23 ? 2 : 3;
+      paintM3Grip(previewStep);
+    });
+  };
+  const onUp = (e: PointerEvent) => {
+    if (!dr || e.pointerId !== dr.id) return;
+    const d = dr; dr = null;
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    if (!d.moved) {
+      if (!d.fromTabs) setM3((m3Step === 3 ? 1 : m3Step + 1) as 1 | 2 | 3);
       return;
     }
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 2) {
-      const i = TABS.indexOf(dr.dataset.tab ?? 'memo'), j = Math.min(TABS.length - 1, Math.max(0, i + (dx < 0 ? 1 : -1)));
-      dr.dataset.tab = TABS[j];
-    }
-  });
-  sheet.addEventListener('pointercancel', () => { sw = null; dr.classList.remove('sdrag'); dr.style.top = ''; dr.style.transform = ''; });
+    // 손가락을 잠깐이라도 멈췄다 떼면(70ms+) 관성 플릭 무시 → 멈춘 위치 기준 스냅(일정 위치=2/3단, 끝까지=3/3단)
+    const vy = performance.now() - d.lastT > 70 ? 0 : d.vy;
+    const t12 = d.h1 + (d.h2 - d.h1) * 0.42, t23 = d.h2 + (d.h3 - d.h2) * 0.58;
+    let next: 1 | 2 | 3;
+    if (vy < -1.35) next = 3;
+    else if (vy < -0.45) next = d.curH > d.h2 + (d.h3 - d.h2) * 0.35 ? 3 : 2;
+    else if (vy > 1.35) next = 1;
+    else if (vy > 0.45) next = d.curH < d.h2 - (d.h2 - d.h1) * 0.35 ? 1 : 2;
+    else next = d.curH < t12 ? 1 : d.curH < t23 ? 2 : 3;
+    setM3(next, d.curH);
+  };
+  handles[0].addEventListener('pointerdown', e => onDown(e, false));
+  handles[1].addEventListener('pointerdown', e => onDown(e, true));
+  for (const h of handles) {
+    h.addEventListener('pointermove', onMove);
+    h.addEventListener('pointerup', onUp);
+    h.addEventListener('pointercancel', onUp);
+  }
+  $('#m3grip').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setM3((m3Step === 3 ? 1 : m3Step + 1) as 1 | 2 | 3); } };
 }
-// 폰: 아래 독의 메모·기록 버튼 — 같은 탭을 다시 누르면 닫힘
-for (const b of document.querySelectorAll<HTMLElement>('#dockside [data-tab]')) b.onclick = () => {
-  const same = dr.classList.contains('open') && (dr.dataset.tab ?? 'memo') === b.dataset.tab;
-  dr.dataset.tab = b.dataset.tab; dr.classList.toggle('open', !same);
-  if (!same && mxOn()) { dr.classList.add('tall'); $('#cardsbox').classList.remove('open'); } // 폰: 처음부터 판까지 덮게(아래로 밀면 반 → 닫힘), 카드 화면에서 누르면 카드는 닫고 노트로
-};
-$('#tallmemo').onclick = () => { const on = dr.classList.toggle('tall'); store.set('wd_tallmemo', on); };
-dr.classList.toggle('tall', store.get('wd_tallmemo', false));
-// 폰 세로: 메모 서랍은 보드 아래(패널 자리)만 덮는다 → 보드를 보면서 메모·이동 가능
-new ResizeObserver(() => document.documentElement.style.setProperty('--paneltop', $('#panel').getBoundingClientRect().top + 'px')).observe($('#boardwrap'));
+// 통합 탭 전환 (#wstabs & .dtabs)
+function setWorkspaceTab(wt: 'memo' | 'cards' | 'log') {
+  gameEl.dataset.wtab = wt;
+  if (wt === 'memo' || wt === 'log') gameEl.dataset.ntab = wt;
+  for (const b of document.querySelectorAll<HTMLElement>('#wstabs [data-wt]')) b.classList.toggle('on', b.dataset.wt === wt);
+  for (const b of document.querySelectorAll<HTMLElement>('.dtabs [data-tab]')) b.classList.toggle('on', b.dataset.tab === gameEl.dataset.ntab);
+  if (portMQ.matches && m3Step === 1) setM3(2);
+}
+for (const b of document.querySelectorAll<HTMLElement>('#wstabs [data-wt]')) b.onclick = () => setWorkspaceTab(b.dataset.wt as 'memo' | 'cards' | 'log');
+for (const b of document.querySelectorAll<HTMLElement>('.dtabs [data-tab]')) b.onclick = () => setWorkspaceTab(b.dataset.tab as 'memo' | 'log');
 
-// ---------- 단축키 ----------
+// Tier 2 (어댑티브 스플릿 비율): focus | bal | wide
+function setSplit(sp: string) {
+  gameEl.dataset.split = sp; store.set('wd_split', sp);
+  for (const b of document.querySelectorAll<HTMLElement>('#splitctrl [data-sp]')) b.classList.toggle('on', b.dataset.sp === sp);
+}
+setSplit(store.get('wd_split', 'bal'));
+for (const b of document.querySelectorAll<HTMLElement>('#splitctrl [data-sp]')) b.onclick = () => setSplit(b.dataset.sp!);
+
+// Tier 3 (테이블탑 손패 독 수첩 핀/접기) & 전역 N 단축키 토글
+function toggleNotebook() {
+  if (tier3MQ.matches) {
+    const closed = gameEl.classList.toggle('memo-closed');
+    $('#notepin').classList.toggle('on', !closed);
+    const sp = $('#notepin span');
+    if (sp) sp.textContent = closed ? '노트 열기' : '노트';
+  } else if (portMQ.matches) {
+    if (m3Step === 1) { setWorkspaceTab('memo'); setM3(2); } else setM3(1);
+  } else {
+    setWorkspaceTab(gameEl.dataset.wtab === 'memo' ? 'cards' : 'memo');
+  }
+}
+$('#notepin').onclick = toggleNotebook;
+$('#closememo').onclick = toggleNotebook;
+
+// ---------- 단축키 (C3: R 굴림 · S 추리 · N 수첩 · Space 턴 종료 · 1~6 방 숏컷 · 화살표+Enter) ----------
 addEventListener('keydown', e => {
-  if (!S?.game || dlg.open || (e.target as HTMLElement).matches('input,select,textarea')) return;
+  if (!S?.game || dlg.open || settingsDlg.open || (e.target as HTMLElement).matches('input,select,textarea')) return;
   const k = e.key.toLowerCase(), click = (a: ButtonAction) => { const b = $btn(`#actions [data-a=${a}]`); if (!b.disabled) b.click(); };
   const dir = ({ ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] } as Record<string, [number, number]>)[e.key];
-  if (dir && syncTrail(S.game)) { e.preventDefault(); stepTrail(S.game, ...dir); } // 화살표로 길 그리기
+  if (dir && syncTrail(S.game)) { e.preventDefault(); stepTrail(S.game, ...dir); }
   else if (e.key === 'Enter' && mvTrail.length > 1) { e.preventDefault(); goTrail(); }
   else if (e.key === 'Escape' && mvTrail.length > 1) resetTrail(S.game);
-  else if (k === 'n') dr.classList.toggle('open');
+  else if (/^[1-6]$/.test(k) && destList[+k - 1] && S.game.phase === 'move' && S.game.turn === S.game.me) {
+    e.preventDefault();
+    const d = destList[+k - 1];
+    if (view === '3d') act({ t: 'move', to: d.pos }); else pickDest(S.game, d.pos);
+  }
+  else if (k === 'n') toggleNotebook();
   else if (k === 'r') click('roll');
   else if (k === 's') click('suggest');
-  else if (e.key === 'Escape') dr.classList.remove('open');
+  else if (e.code === 'Space' && !$btn('#actions [data-a=end]').disabled) { e.preventDefault(); click('end'); }
+  else if (e.key === 'Escape' && portMQ.matches && m3Step > 1) setM3(1);
 });
 
 // ---------- 타이머 ----------
@@ -1569,13 +2204,88 @@ setInterval(() => {
     $('#ptime').textContent = `${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`;
     $<HTMLElement>('#pbar i').style.width = (100 * left / 120000) + '%';
   }
-  const bar = $('#bar'), fill = $('#bar i');
-  if (!deadline) { $('#secs').textContent = ''; fill.style.width = '0'; return; }
+  const bar = $('#bar'), fill = $('#bar i'), ring = $('#turnring'), sring = $('#secsring');
+  if (!deadline) {
+    $('#secs').textContent = ''; sring.textContent = '--';
+    fill.style.width = '0'; ring.style.setProperty('--deg', '0deg'); ring.classList.remove('low');
+    return;
+  }
   const left = Math.max(0, deadline - Date.now());
-  fill.style.width = (100 * left / total) + '%';
+  const ratio = Math.max(0, Math.min(1, left / total));
+  const sec = Math.ceil(left / 1000);
+  fill.style.width = (100 * ratio) + '%';
   bar.classList.toggle('low', left < 5000);
-  $('#secs').textContent = Math.ceil(left / 1000) + 's';
+  $('#secs').textContent = sec + 's';
+  ring.style.setProperty('--deg', (360 * ratio) + 'deg');
+  ring.classList.toggle('low', left < 5000);
+  sring.textContent = String(sec);
 }, 200);
+
+// ---------- 설정 모달 & 듀얼 테마 (시스템 / 다크 파스텔 차콜+민트 / 라이트 크림+크림슨) ----------
+type ThemePref = 'system' | 'dark' | 'light';
+const settingsDlg = $<HTMLDialogElement>('#settingsDlg');
+const osLightMQ = matchMedia('(prefers-color-scheme: light)');
+let themePref: ThemePref = (() => {
+  try {
+    const v = localStorage.getItem('wd_theme');
+    return v === 'dark' || v === 'light' || v === 'system' ? v : 'system';
+  } catch { return 'system'; }
+})();
+function applyThemePref(pref: ThemePref) {
+  themePref = pref;
+  try { localStorage.setItem('wd_theme', pref); } catch { /* ignore */ }
+  const resolved: 'dark' | 'light' = pref === 'system' ? (osLightMQ.matches ? 'light' : 'dark') : pref;
+  const metaCS = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
+  if (metaCS) metaCS.content = pref === 'system' ? 'light dark' : pref;
+  const metaTC = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (metaTC) metaTC.content = resolved === 'light' ? '#f6f1e8' : '#1d2322';
+  document.documentElement.dataset.theme = resolved;
+}
+osLightMQ.addEventListener('change', () => { if (themePref === 'system') applyThemePref('system'); });
+applyThemePref(themePref);
+
+function getDiceMode(): 'physics' | 'fast' {
+  try { return localStorage.getItem('wd_dicemode') === 'fast' ? 'fast' : 'physics'; } catch { return 'physics'; }
+}
+function syncSettingsRadios() {
+  const check = (name: string, val: string) => {
+    const r = settingsDlg.querySelector<HTMLInputElement>(`input[name="${name}"][value="${val}"]`);
+    if (r) r.checked = true;
+  };
+  check('set_theme', themePref);
+  check('set_memoview', memoCardView ? 'card' : 'table');
+  check('set_bgm', Sound.getMusic());
+  check('set_sfx', Sound.isMuted() ? 'off' : 'on');
+  check('set_dice', getDiceMode());
+}
+function openSettings() {
+  syncSettingsRadios();
+  if (!settingsDlg.open) settingsDlg.showModal();
+}
+$('#openSettings').onclick = openSettings;
+$('#closeSettings').onclick = () => settingsDlg.close();
+document.querySelector<HTMLElement>('#memoviewHint')?.addEventListener('click', openSettings);
+// closedby="any" 미지원 브라우저 폴백: 배경에서 누르고 뗄 때만 닫힘
+let setDownBg = false;
+settingsDlg.addEventListener('pointerdown', e => { setDownBg = e.target === settingsDlg; });
+settingsDlg.addEventListener('pointerup', e => { if (setDownBg && e.target === settingsDlg) settingsDlg.close(); setDownBg = false; });
+settingsDlg.addEventListener('change', e => {
+  const inp = e.target as HTMLInputElement;
+  if (!inp || inp.type !== 'radio') return;
+  if (inp.name === 'set_theme') applyThemePref(inp.value as ThemePref);
+  else if (inp.name === 'set_memoview') {
+    memoCardView = inp.value === 'card';
+    try { localStorage.setItem('wd_memoview', inp.value); } catch { /* ignore */ }
+    store.set('wd_memocard', memoCardView);
+    paintMemo();
+  } else if (inp.name === 'set_bgm') {
+    Sound.setMusic(inp.value as Sound.MusicMode); Sound.unlock(); paintMusic();
+  } else if (inp.name === 'set_sfx') {
+    Sound.setMuted(inp.value === 'off'); Sound.unlock(); paintMute();
+  } else if (inp.name === 'set_dice') {
+    try { localStorage.setItem('wd_dicemode', inp.value); } catch { /* ignore */ }
+  }
+});
 
 // 소리: 첫 탭/클릭에서 오디오를 깨워 둬야 남이 던진 주사위 소리도 들린다
 // iOS는 touchend/click에서만 오디오를 열 수 있어서 여러 이벤트로, 열릴 때까지 계속 시도
@@ -1596,10 +2306,19 @@ const ICON = {
 const paintMute = () => { const m = Sound.isMuted(); muteBtn.innerHTML = m ? ICON.soundOff : ICON.soundOn; muteBtn.title = m ? '효과음 켜기' : '효과음 끄기'; muteBtn.setAttribute('aria-label', muteBtn.title); muteBtn.classList.toggle('off', m); };
 muteBtn.onclick = () => { Sound.setMuted(!Sound.isMuted()); Sound.unlock(); paintMute(); };
 paintMute();
-// 배경음악 켜기/끄기
+// 배경음악 순환 (기본 BGM → One Final Candle → 끄기)
 const musicBtn = $btn('#music');
-const paintMusic = () => { const on = Sound.getMusic() === 'on'; musicBtn.innerHTML = on ? ICON.musicOn : ICON.musicOff; musicBtn.title = on ? '배경음악 끄기' : '배경음악 켜기'; musicBtn.setAttribute('aria-label', musicBtn.title); musicBtn.classList.toggle('off', !on); };
-musicBtn.onclick = () => { Sound.setMusic(Sound.getMusic() === 'on' ? 'off' : 'on'); Sound.unlock(); paintMusic(); };
+const MUSIC_ORDER: Sound.MusicMode[] = ['on', 'candle', 'off'];
+const paintMusic = () => {
+  const m = Sound.getMusic();
+  const label = m === 'on' ? '배경음악: 기본 BGM (누르면 One Final Candle)' : m === 'candle' ? '배경음악: One Final Candle (누르면 끄기)' : '배경음악 꺼짐 (누르면 켜기)';
+  musicBtn.innerHTML = m === 'off' ? ICON.musicOff : m === 'candle' ? `${ICON.musicOn}<span style="font-size:10px;margin-left:3px;font-weight:800">2</span>` : `${ICON.musicOn}<span style="font-size:10px;margin-left:3px;font-weight:800">1</span>`;
+  musicBtn.title = label; musicBtn.setAttribute('aria-label', label); musicBtn.classList.toggle('off', m === 'off');
+};
+musicBtn.onclick = () => {
+  const next = MUSIC_ORDER[(MUSIC_ORDER.indexOf(Sound.getMusic()) + 1) % MUSIC_ORDER.length];
+  Sound.setMusic(next); Sound.unlock(); paintMusic();
+};
 paintMusic();
 
 $btn('#create').disabled = $btn('#join').disabled = $btn('#practice').disabled = true;
@@ -1614,30 +2333,73 @@ const redrawPreviews = () => {
   if (!$('#wait').hidden && S) { $('#w_prev').dataset.k = ''; renderWait(S); }
 };
 onTexReady(redrawPreviews);
-// ---------- [시안] 첫 화면: 용의자 라인업 벽(키 눈금 + 8명) · 조명이 한 명씩 비추고, 카드 속 얼굴 줄도 같이 ----------
-function lineupShow() {
-  const lu = $('#lineup'), row = $('#mugs .mrow'), plate = $('#mugs .mname'), T = G.THEMES.mansion;
-  const urls = T.s.map((_, i) => asset('mansion', 's' + i)); if (urls.some(u => !u)) return;
-  for (const cm of [100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200]) { const m = el('span', 'lmark', `${cm}`); m.style.setProperty('--cm', String(cm)); lu.append(m); }
-  const spot = el('div', 'lspot'), people = el('div', 'lpeople'); lu.append(spot, people);
-  const imgs = urls.map(u => { const im = new Image(); im.src = u!; im.alt = ''; people.append(im); return im; });
-  const mugs = urls.map(u => { const d = el('i'); d.style.backgroundImage = `url(${u})`; row.append(d); return d; });
-  let k = -1;
-  const next = () => {
-    if ($('#lobby').hidden) return;
-    const card = $('#lobby').getBoundingClientRect();
-    // 카드 뒤에 가린 사람은 건너뛰고(폰은 거의 다 가려서 카드 속 얼굴 줄만 반짝) 다음 사람
-    const open = imgs.map((im, i) => { const r = im.getBoundingClientRect(), c = r.left + r.width / 2; return c < card.left - 20 || c > card.right + 20 ? i : -1; }).filter(i => i >= 0);
-    k = (k + 1) % imgs.length;
-    imgs.forEach((im, i) => im.classList.toggle('lit', i === k)); mugs.forEach((m, i) => m.classList.toggle('lit', i === k));
-    plate.textContent = `용의자 No.${k + 1} · ${T.s[k]}`;
-    const r = imgs[k].getBoundingClientRect();
-    spot.style.left = `${r.left + r.width / 2}px`; spot.classList.toggle('on', open.includes(k));
+// ---------- 메인화면: 비주얼 노벨 키아트 & 8인 호버 전환 + 커서 패럴랙스 ----------
+const VN_CAST: { room: number; quote: string }[] = [
+  { room: 0, quote: '“이 저택에 비밀이 없는 방은 없습니다.”' },
+  { room: 7, quote: '“정말 제가 범인이라고 생각하세요?”' },
+  { room: 1, quote: '“가장 그럴듯한 알리바이가 제일 수상한 법이죠.”' },
+  { room: 8, quote: '“사인은 명확해요. 문제는 ‘누가’냐는 거지.”' },
+  { room: 5, quote: '“기록은 거짓말을 안 해. 사람이 숨길 뿐.”' },
+  { room: 4, quote: '“아무것도 못 봤다고… 다들 그렇게 말하더군요.”' },
+  { room: 3, quote: '“그 밤, 주방에 들어온 건 저 혼자가 아니었어요.”' },
+  { room: 6, quote: '“저택 밖으로 나간 마차는 단 한 대도 없었습니다.”' },
+];
+let lobbyInitDone = false;
+function initLobbyShowcase() {
+  if (lobbyInitDone) return;
+  lobbyInitDone = true;
+  const lobby = $('#lobby'), bgStage = $('#vnBgStage'), portrait = $<HTMLImageElement>('#vnPortrait');
+  const capMeta = $('#vnCapMeta'), capName = $('#vnCapName'), capQuote = $('#vnCapQuote'), dotsHost = $('#vnDots');
+  const T = G.THEMES.mansion;
+  let active = 1, paused = false, swapT: ReturnType<typeof setTimeout> | undefined;
+
+  const dots: HTMLButtonElement[] = [];
+  const showSuspect = (idx: number, instant = false) => {
+    active = ((idx % VN_CAST.length) + VN_CAST.length) % VN_CAST.length;
+    const c = VN_CAST[active];
+    const sUrl = asset('mansion', 's' + active) ?? `/assets/mansion/s${active}.webp?v=20261231`;
+    const rUrl = asset('mansion', 'r' + c.room) ?? `/assets/mansion/r${c.room}.webp?v=20261231`;
+    dots.forEach((d, i) => { d.classList.toggle('on', i === active); d.setAttribute('aria-selected', String(i === active)); });
+    bgStage.style.backgroundImage = `url('${rUrl}')`;
+    capMeta.textContent = `SUSPECT NO.0${active + 1} · ${T.r[c.room]}`;
+    capName.textContent = T.s[active];
+    capQuote.textContent = c.quote;
+    clearTimeout(swapT);
+    if (instant || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      portrait.src = sUrl; portrait.alt = T.s[active]; portrait.classList.remove('swap');
+    } else {
+      portrait.classList.add('swap');
+      swapT = setTimeout(() => { portrait.src = sUrl; portrait.alt = T.s[active]; portrait.classList.remove('swap'); }, 110);
+    }
   };
-  next(); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) setInterval(next, 2600);
+
+  VN_CAST.forEach((_, idx) => {
+    const b = el('button', 'vn-dot'); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('data-noicon', '');
+    b.title = T.s[idx]; b.setAttribute('aria-label', T.s[idx]);
+    const im = new Image(); im.src = asset('mansion', 's' + idx) ?? `/assets/mansion/s${idx}.webp?v=20261231`; im.alt = '';
+    b.append(im);
+    b.onmouseenter = () => { paused = true; if (active !== idx) showSuspect(idx); };
+    b.onclick = () => { paused = true; showSuspect(idx); };
+    dots.push(b); dotsHost.append(b);
+  });
+  dotsHost.onmouseleave = () => { paused = false; };
+
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    lobby.addEventListener('pointermove', e => {
+      if (e.pointerType !== 'mouse' || lobby.hidden) return;
+      const r = lobby.getBoundingClientRect();
+      const nx = (e.clientX - r.left) / Math.max(1, r.width);
+      const ny = (e.clientY - r.top) / Math.max(1, r.height);
+      lobby.style.setProperty('--mx', (nx * 100).toFixed(1) + '%');
+      lobby.style.setProperty('--my', (ny * 100).toFixed(1) + '%');
+      bgStage.style.transform = `translate3d(${((0.5 - nx) * 14).toFixed(1)}px, ${((0.5 - ny) * 10).toFixed(1)}px, 0) scale(1.03)`;
+    });
+    setInterval(() => { if (!lobby.hidden && !paused) showSuspect(active + 1); }, 5500);
+  }
+  showSuspect(1, true);
 }
 loadTexManifest().then(() => {
-  lineupShow();
+  initLobbyShowcase();
   boardKey = ''; b3?.rebuild(); if (S?.game) render();
   for (const b of document.querySelectorAll<HTMLElement>('#c_themes .tcard')) { // 맵 카드 배경 = 그 맵의 복도 바닥
     const u = floorTex(b.dataset.k!, 'hall'); if (u) Object.assign(b.style, { backgroundImage: `linear-gradient(90deg,#000c,#0006), url(${u})`, backgroundSize: 'auto, 96px' });

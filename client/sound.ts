@@ -39,10 +39,20 @@ export const isRunning = () => ctx?.state === 'running';
 // ---------- 배경음악 ----------
 // Web Audio로 반복: mp3 + 반복 지점(bgm.json의 loopStart·loopEnd, 마디 단위)으로 도입부는 한 번, 그 뒤는 끊김 없이 반복.
 // (<audio loop>는 mp3 끝에 짧은 틈이 생겨서 쓰지 않음.) json이 없으면 곡 전체를 틈 없이 반복.
-export type MusicMode = 'on' | 'off';
-let musicMode: MusicMode = (() => { try { return localStorage.getItem('wd_music') === 'off' ? 'off' : 'on'; } catch { return 'on'; } })();
-let musicBuf: AudioBuffer | null = null, musicMeta: { loopStart: number; loopEnd: number } | null = null;
-let musicSrc: AudioBufferSourceNode | null = null, musicGain: GainNode | null = null, musicLoading = false;
+export type MusicMode = 'on' | 'candle' | 'off';
+export const MUSIC_TRACKS: Record<Exclude<MusicMode, 'off'>, { label: string; url: string; meta?: string }> = {
+  on:     { label: '기본 BGM', url: '/audio/bgm.mp3', meta: '/audio/bgm.json' },
+  candle: { label: 'One Final Candle', url: '/audio/one-final-candle.mp3' },
+};
+let musicMode: MusicMode = (() => {
+  try {
+    const v = localStorage.getItem('wd_music');
+    return v === 'off' || v === 'candle' ? v : 'on';
+  } catch { return 'on'; }
+})();
+const musicCache = new Map<string, { buf: AudioBuffer; meta: { loopStart: number; loopEnd: number } | null }>();
+const musicLoading = new Set<string>();
+let musicSrc: AudioBufferSourceNode | null = null, musicGain: GainNode | null = null, playingTrack: string | null = null;
 export const getMusic = () => musicMode;
 export function setMusic(m: MusicMode) {
   musicMode = m;
@@ -52,25 +62,38 @@ export function setMusic(m: MusicMode) {
 /** 사용자 입력 안에서(unlock 뒤) 불러야 소리가 난다 — unlock()에서 함께 호출 */
 export function playMusic() {
   if (!ctx) return;
-  if (musicMode === 'off') { musicSrc?.stop(); musicSrc = null; return; }
-  if (musicSrc) return;
-  if (!musicBuf) {
-    if (musicLoading) return;
-    musicLoading = true;
-    const c = ctx;
+  if (musicMode === 'off') {
+    if (musicSrc) { try { musicSrc.stop(); } catch {} musicSrc = null; }
+    playingTrack = null;
+    return;
+  }
+  const trackKey = musicMode;
+  if (musicSrc && playingTrack === trackKey) return;
+  if (musicSrc) { try { musicSrc.stop(); } catch {} musicSrc = null; playingTrack = null; }
+  const cached = musicCache.get(trackKey);
+  if (!cached) {
+    if (musicLoading.has(trackKey)) return;
+    musicLoading.add(trackKey);
+    const c = ctx, def = MUSIC_TRACKS[trackKey];
     Promise.all([
-      fetch('/audio/bgm.mp3').then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)),
-      fetch('/audio/bgm.json').then(r => (r.ok ? r.json() : null)).catch(() => null),
-    ]).then(([buf, meta]) => { musicBuf = buf; musicMeta = meta; musicLoading = false; playMusic(); })
-      .catch(() => { musicLoading = false; });
+      fetch(def.url).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)),
+      def.meta ? fetch(def.meta).then(r => (r.ok ? r.json() : null)).catch(() => null) : Promise.resolve(null),
+    ]).then(([buf, meta]) => {
+      musicCache.set(trackKey, { buf, meta });
+      musicLoading.delete(trackKey);
+      if (musicMode === trackKey) playMusic();
+    }).catch(() => { musicLoading.delete(trackKey); });
     return;
   }
   musicGain ??= (() => { const g = ctx.createGain(); g.gain.value = 0.32; g.connect(ctx.destination); return g; })();
   const src = ctx.createBufferSource();
-  src.buffer = musicBuf; src.loop = true;
-  if (musicMeta && musicMeta.loopEnd > musicMeta.loopStart) { src.loopStart = musicMeta.loopStart; src.loopEnd = Math.min(musicMeta.loopEnd, musicBuf.duration); }
+  src.buffer = cached.buf; src.loop = true;
+  if (cached.meta && cached.meta.loopEnd > cached.meta.loopStart) {
+    src.loopStart = cached.meta.loopStart;
+    src.loopEnd = Math.min(cached.meta.loopEnd, cached.buf.duration);
+  }
   src.connect(musicGain); src.start();
-  musicSrc = src;
+  musicSrc = src; playingTrack = trackKey;
   (window as unknown as { __music?: AudioBufferSourceNode }).__music = src; // 확인용
 }
 

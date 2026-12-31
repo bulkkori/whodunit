@@ -1,5 +1,6 @@
-// 2D 보드용 주사위 연출: CSS 3D 정육면체 두 개가 화면 앞쪽(크게)에서 판 위로 떨어져 튀고 굴러 멈춘다.
-// 최종 자세는 항상 "앞면이 보는 사람 쪽"이고, 앞면에 나온 눈을 그려 넣는다 — 회전 계산 없이 결과를 맞추는 방법.
+// 2D 보드용 주사위 연출:
+// 기본은 Three.js WebGL RoundedBoxGeometry 3D 물리 주사위(dice3d-gl.ts)를 동적 로드해 보드 위에 낙하시키고,
+// WebGL을 사용할 수 없는 환경에서만 CSS 3D 폴백으로 부드럽게 동작한다.
 import { land } from './sound.ts';
 
 /** 3×3 칸 중 점이 찍히는 자리(1~9) */
@@ -19,16 +20,44 @@ function face(cls: string, v: number) {
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
+let glModPromise: Promise<typeof import('./dice3d-gl.ts')> | null = null;
+let glBroken = false;
+
 /** power 0~1: 길게 누를수록 높이·회전이 커진다. 멈추는 순간 resolve, 주사위는 잠시 남았다가 사라진다. */
 export async function throwDice2D(board: HTMLElement, dice: [number, number], power: number): Promise<void> {
+  const host = board.parentElement ?? board;
+  if (!glBroken) {
+    try {
+      glModPromise ??= import('./dice3d-gl.ts');
+      const gl = await glModPromise;
+      await gl.throwDiceGL(host, dice, power);
+      return;
+    } catch {
+      glBroken = true;
+    }
+  }
+  await throwDiceCSSFallback(board, dice, power);
+}
+
+export async function clearDice2D(): Promise<void> {
+  if (!glBroken && glModPromise) {
+    try {
+      (await glModPromise).clearDiceGL();
+    } catch { /* ignore */ }
+  }
+  document.querySelectorAll('.dice2d').forEach(el => el.remove());
+}
+
+async function throwDiceCSSFallback(board: HTMLElement, dice: [number, number], power: number): Promise<void> {
   board.querySelector('.dice2d')?.remove();
   const layer = document.createElement('div'); layer.className = 'dice2d';
   board.append(layer);
-  const T = 900 + power * 500;
-  land([0.42, 0.7, 1.0].map(f => (f * T) / 1000)); // 아래 키프레임에서 판에 닿는 순간들
+  const fast = (() => { try { return localStorage.getItem('wd_dicemode') === 'fast'; } catch { return false; } })();
+  const T = fast ? 160 : 900 + power * 500;
+  land(fast ? [0.05] : [0.42, 0.7, 1.0].map(f => (f * T) / 1000));
   const anims: Animation[] = [];
   dice.forEach((v, k) => {
-    if (!v) return; // 첫 출발은 주사위 1개
+    if (!v) return;
     const wrap = document.createElement('div'); wrap.className = 'dwrap';
     const shadow = document.createElement('div'); shadow.className = 'dshadow';
     const die = document.createElement('div'); die.className = 'die';
@@ -47,13 +76,12 @@ export async function throwDice2D(board: HTMLElement, dice: [number, number], po
     anims.push(shadow.animate([
       { opacity: 0, transform: 'scale(.4)' }, { opacity: 0.55, transform: 'scale(1)', offset: 0.42 }, { opacity: 0.55, transform: 'scale(1)' },
     ], { duration: T, fill: 'forwards' }));
-    const spins = 1 + Math.round(power * 2), rx = 360 * spins + 90 * Math.floor(Math.random() * 4), ry = 360 * spins * side + 90 * Math.floor(Math.random() * 4);
+    const spins = fast ? 0 : 1 + Math.round(power * 2), rx = 360 * spins + 90 * Math.floor(Math.random() * 4), ry = 360 * spins * side + 90 * Math.floor(Math.random() * 4);
     anims.push(die.animate([
       { transform: `rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${Math.random() * 180}deg)` },
       { transform: 'rotateX(0) rotateY(0) rotateZ(0)' },
     ], { duration: T, easing: 'cubic-bezier(.15,.6,.25,1)', fill: 'forwards' }));
   });
   await Promise.all(anims.map(a => a.finished.catch(() => {})));
-  // 결과를 보여 준 뒤 사라짐 (다음 굴림이 오면 위에서 즉시 교체)
   void sleep(1600).then(() => layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300 }).finished.then(() => layer.remove(), () => layer.remove()));
 }

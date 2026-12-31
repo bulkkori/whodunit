@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0809">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#1d2322">
+<script src="theme-init.js"></script>
 <!-- 홈 화면에 추가하면 사파리 주소창·아래 탭 없이 전체 화면 앱처럼 열림 -->
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="후더닛">
@@ -12,36 +14,111 @@
 <link rel="icon" href="favicon.ico" sizes="any"><link rel="icon" type="image/png" href="favicon.png"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <!-- 글꼴은 우리 서버에서(외부 글꼴 서비스로 플레이어 IP가 가지 않게): npm run fonts -->
 <link rel="stylesheet" href="fonts/fonts.css">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=20261231b">
+<link rel="stylesheet" href="game-ui.css?v=20261231g">
 </head>
 <body>
 <header>
-  <b class="logo"><img src="favicon.png" alt="" width="20" height="20"> 후더닛</b>
+  <b class="logo" data-noicon><svg class="logo-mark" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4 20.5 20.5"/><path d="M10.5 7.5v3l2 1.2"/></svg><span>WHODUNIT</span></b>
   <span id="hcode"><span id="htitle"></span><button type="button" id="hcodebtn" title="참여 코드 가리기/보이기 (방송·화면 공유용)" hidden></button><button type="button" id="hcopy" title="참여 코드 복사" aria-label="참여 코드 복사" hidden>복사</button></span>
-  <div id="turnbox" hidden><span id="turnname"></span><div id="bar"><i></i></div><span id="secs"></span></div>
+  <div id="turnbox" hidden>
+    <span id="turnring" aria-hidden="true"><i id="secsring">--</i></span>
+    <span id="turnname"></span>
+    <div id="bar"><i></i></div>
+    <span id="secs"></span>
+  </div>
   <button id="music" class="ghost" aria-label="배경음악 바꾸기">🎵</button>
   <button id="mute" class="ghost" aria-label="효과음 켜기/끄기">🔊</button>
+  <button type="button" id="openSettings" class="ghost" aria-label="설정" title="설정" data-noicon>⚙</button>
   <button id="leave" class="ghost" hidden>나가기</button>
 </header>
 
 <main>
-  <div id="lineup" aria-hidden="true"></div>
   <section id="lobby" class="screen">
-    <span class="tab">CASE FILE · 고딕 저택</span>
-    <span class="stamp" aria-hidden="true">기밀 · 시험판</span>
-    <h1>후더닛</h1>
-    <p class="sub">사건 봉투 속 <b>인물</b> · <b>도구</b> · <b>장소</b>를 가장 먼저 밝혀내세요. 3~8명, 빈자리는 봇.</p>
-    <div id="mugs" aria-hidden="true"><div class="mrow"></div><p class="mname"></p></div>
-    <p id="wake" class="notice" hidden>☕ 서버를 깨우는 중이에요… (무료 서버라 최대 1분 걸릴 수 있어요)</p>
-    <label class="field blank"><span>서명</span><input id="name" maxlength="12" placeholder="닉네임" aria-describedby="name_err"><small id="name_err" class="ferr" role="alert" hidden>닉네임을 입력해 주세요.</small></label>
-    <button id="create" class="sk">방 만들기</button>
-    <button id="practice" class="ghost sk">봇 2명과 바로 연습 →</button>
-    <a class="guide" href="guide.html">처음이세요? 설명서 보기</a>
-    <div class="or">또는 참여 코드로 입장</div>
-    <div class="row"><input id="code" placeholder="참여 코드" maxlength="5" autocapitalize="characters" autocomplete="off" aria-describedby="code_err"><button id="join" class="loadbtn sk"><span>입장</span></button></div>
-    <small id="code_err" class="ferr" role="alert" hidden></small>
-    <p class="privacy">회원 가입 없이 닉네임만 써요. 닉네임은 같은 방 사람에게만 보이니 실명·연락처는 쓰지 마세요.</p>
-    <nav class="lfoot"><a href="privacy.html"><b>개인정보처리방침</b></a><a href="terms.html">이용약관</a><a class="feedback" href="#" target="_blank" rel="noopener" hidden>피드백</a></nav>
+    <div id="vnBgStage" class="vn-bg-stage" aria-hidden="true"></div>
+    <div class="vn-bg-veil" aria-hidden="true"></div>
+    <div class="vn-cursor-glow" aria-hidden="true"></div>
+
+    <div class="vn-main">
+      <div class="vn-title-col">
+        <div class="vn-title-block">
+          <span class="vn-kicker">GOTHIC MANSION · 3–8 PLAYERS</span>
+          <h1 class="vn-logo-h1">
+            <img class="vn-logo-img for-dark" src="/assets/mansion/logo-dark.webp?v=20261231" alt="후더닛 WHODUNIT" width="960" height="323">
+            <img class="vn-logo-img for-light" src="/assets/mansion/logo-light.webp?v=20261231" alt="후더닛 WHODUNIT" width="960" height="325">
+          </h1>
+          <p class="vn-tagline">폭풍우 치는 고딕 저택, 사건 봉투 속 <b>인물 · 도구 · 장소</b>를 가장 먼저 밝혀내세요.</p>
+        </div>
+
+        <p id="wake" class="notice" hidden>☕ 서버를 깨우는 중이에요… (무료 서버라 최대 1분 걸릴 수 있어요)</p>
+
+        <div class="vn-nick-wrap">
+          <label class="vn-nick-pill">
+            <span>서명</span>
+            <input id="name" maxlength="12" placeholder="닉네임 입력" aria-describedby="name_err">
+            <em class="vn-nick-tag">가입 불필요</em>
+          </label>
+          <small id="name_err" class="ferr" role="alert" hidden>닉네임을 입력해 주세요.</small>
+        </div>
+
+        <div class="vn-menu-list">
+          <button id="create" class="vn-btn primary sk" data-noicon>
+            <span class="vn-left">
+              <img class="vn-ico" src="/assets/mansion/ico-dice.webp?v=20261231" alt="">
+              <span class="vn-meta"><span>방 만들기</span><small>친구 초대 또는 봇과 함께 새 사건 시작</small></span>
+            </span>
+            <span class="vn-arr" aria-hidden="true">→</span>
+          </button>
+
+          <button type="button" id="toggleCodeBtn" class="vn-btn" aria-expanded="false" aria-controls="codeDrawer" data-noicon>
+            <span class="vn-left">
+              <img class="vn-ico" src="/assets/mansion/ico-passage.webp?v=20261231" alt="">
+              <span class="vn-meta"><span>참여 코드로 입장</span><small id="codeBtnSub">초대받은 5자리 방 코드 입력</small></span>
+            </span>
+            <span class="vn-arr" id="codeBtnArr" aria-hidden="true">→</span>
+          </button>
+
+          <div id="codeDrawer" class="vn-code-drawer">
+            <div class="vn-code-drawer-in">
+              <div class="vn-code-box">
+                <input id="code" placeholder="CODE5" maxlength="5" autocapitalize="characters" autocomplete="off" aria-describedby="code_err">
+                <button id="join" class="loadbtn sk"><span>입장</span></button>
+              </div>
+              <small id="code_err" class="ferr" role="alert" hidden></small>
+            </div>
+          </div>
+
+          <button id="practice" class="vn-btn sk" data-noicon>
+            <span class="vn-left">
+              <img class="vn-ico" src="/assets/mansion/ico-magnify.webp?v=20261231" alt="">
+              <span class="vn-meta"><span>봇 2명과 바로 연습</span><small>대기 없이 3인 클래식 즉시 시작</small></span>
+            </span>
+            <span class="vn-arr" aria-hidden="true">→</span>
+          </button>
+
+          <div class="vn-sub-links">
+            <a class="guide" href="guide.html" data-noicon><img src="/assets/mansion/ico-note.webp?v=20261231" alt=""> 처음이세요? 설명서 보기</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="vn-keyart-col" id="vnKeyart">
+        <div class="vn-art-wrap"><img id="vnPortrait" src="/assets/mansion/s1.webp?v=20261231" alt="상속녀 아이린"></div>
+        <div class="vn-switcher">
+          <div class="vn-caption" id="vnCaption">
+            <small id="vnCapMeta">SUSPECT NO.02 · 별관 침실</small>
+            <b id="vnCapName">상속녀 아이린</b>
+            <span id="vnCapQuote">“정말 제가 범인이라고 생각하세요?”</span>
+          </div>
+          <div class="vn-dots" id="vnDots" role="tablist" aria-label="고딕 저택 용의자 미리보기"></div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="vn-foot">
+      <p class="privacy">회원 가입 없이 닉네임만 써요. 같은 방 사람에게만 보이니 실명·연락처는 쓰지 마세요.</p>
+      <nav class="lfoot"><a href="privacy.html"><b>개인정보처리방침</b></a><a href="terms.html">이용약관</a><a class="feedback" href="#" target="_blank" rel="noopener" hidden>피드백</a></nav>
+    </footer>
   </section>
 
   <!-- 초대 링크로 들어올 때 서버 응답 전까지 보여 주는 대기실 모양 스켈레톤 -->
@@ -54,32 +131,68 @@
     </div>
   </section>
 
-  <section id="createbox" class="screen card wide" hidden>
-    <div class="cgrid">
-      <div class="cside">
-        <p class="sub">맵 선택</p>
-        <div id="c_themes" class="themecards" role="radiogroup" aria-label="맵"></div>
-        <div class="prevwrap"><div id="c_stage" class="mapstage" tabindex="0" role="button" aria-pressed="false" aria-label="맵 그림 — 길게 누르면 방 배치"><canvas id="c_prev" class="mapprev"></canvas><figure class="mapthumb"><img alt=""><figcaption><b></b><small>길게 눌러 방 배치 보기</small></figcaption></figure><span class="back">길게 눌러 그림으로</span></div></div>
-        <div id="c_info" class="mapinfo"></div>
-      </div>
-      <div class="cform">
+  <section id="createbox" class="screen card wide" data-cstep="1" hidden>
+    <div class="cwiz">
+      <div class="cwiz-head">
         <h2>방 만들기</h2>
-        <div class="field">방 제목 <span class="tin"><input id="c_title" maxlength="20" placeholder="" aria-label="방 제목"><button type="button" id="c_reroll" title="다른 제목 추천" aria-label="다른 제목 추천">🎲</button></span></div>
-        <label class="field mapsel">맵 <select id="theme"></select></label>
-        <div class="field">최대 인원 <small class="hint touchonly">한 번 탭하면 목록, 두 번 탭 또는 길게 누르면 직접 입력</small>
-          <div class="combo" id="c_max" data-tip="한 번 탭하면 목록, 두 번 탭 또는 길게 누르면 직접 입력">
-            <input id="c_max_txt" inputmode="numeric" readonly role="combobox" aria-expanded="false" aria-controls="c_max_list" aria-label="최대 인원" aria-describedby="c_max_err">
-            <span class="unit">명</span>
-            <div class="spin"><button type="button" data-d="1" aria-label="한 명 늘리기">▲</button><button type="button" data-d="-1" aria-label="한 명 줄이기">▼</button></div>
-            <ul id="c_max_list" role="listbox" hidden></ul>
+        <span id="c_step_badge" class="cwiz-badge">1 / 2 단계</span>
+      </div>
+      <div class="cwiz-steps" role="tablist" aria-label="방 만들기 단계">
+        <button type="button" class="on" data-cstep="1" role="tab" aria-selected="true">① 맵 선택 · 설명</button>
+        <button type="button" data-cstep="2" role="tab" aria-selected="false">② 방 규칙 · 인원</button>
+      </div>
+      <div class="cgrid">
+        <div class="cside" data-step-panel="1">
+          <p class="sub cside-lbl">맵 선택</p>
+          <div id="c_themes" class="themecards" role="radiogroup" aria-label="맵"></div>
+          <div class="prevwrap">
+            <div id="c_stage" class="mapstage" tabindex="0" role="button" aria-pressed="false" aria-label="맵 그림 — 길게 누르면 방 배치">
+              <canvas id="c_prev" class="mapprev"></canvas>
+              <figure class="mapthumb"><img alt=""><figcaption><b></b><small>길게 누르거나 우측 버튼으로 방 배치 보기</small></figcaption></figure>
+              <span class="back">길게 눌러 그림으로</span>
+            </div>
+            <button type="button" id="c_stage_tog" class="cstage-tog" data-noicon>🗺️ 방 배치 보기</button>
           </div>
-          <small id="c_max_err" class="ferr" role="alert" hidden></small>
-          <small class="hint">남는 자리는 게임을 시작할 때 봇이 채워요</small>
+          <div class="c-brief">
+            <b id="c_brief_title">고딕 저택 · 맵 개요</b>
+            <p id="c_brief_desc">폭풍우가 몰아치는 외딴 저택. 9개의 밀실과 대각선 비밀 통로 2쌍, 보너스칸 10곳에서 얻는 능력 카드로 사건 봉투 속 진실을 밝혀내세요.</p>
+            <div id="c_info" class="mapinfo"></div>
+          </div>
+          <div class="row cta cwiz-cta">
+            <button type="button" id="c_cancel" class="ghost">취소</button>
+            <button type="button" id="c_next" class="cwiz-next">다음: 규칙 설정 →</button>
+          </div>
         </div>
-        <label class="switch"><span>🎭 블러핑 허용<small>내 손의 카드를 일부러 지목할 수 있어요</small></span><input type="checkbox" id="c_bluff" checked><i></i></label>
-        <label class="field">봇 템포 <select id="c_tempo" aria-label="봇 템포"><option value="fast">빠르게</option><option value="normal" selected>보통</option><option value="slow">천천히</option></select><small class="hint">천천히: 봇 차례 사이에 추리 노트를 적을 시간을 넉넉히 둬요</small></label>
-        <label class="field">게임 모드 <select id="c_mode" aria-label="게임 모드"><option value="classic" selected>클래식</option><option value="original">후던잇 오리지널 (시험 중)</option></select></label>
-        <div class="row cta"><button id="c_cancel" class="ghost">취소</button><button id="c_make" class="loadbtn"><span>방 만들기</span></button></div>
+        <div class="cform" data-step-panel="2">
+          <div class="c-picked-map">
+            <div class="c-picked-meta">
+              <small>선택한 맵</small>
+              <b id="c_picked_name">고딕 저택</b>
+            </div>
+            <button type="button" id="c_edit_map" class="ghost">맵 변경</button>
+          </div>
+          <div class="field">방 제목 <span class="tin"><input id="c_title" maxlength="20" placeholder="" aria-label="방 제목"><button type="button" id="c_reroll" class="die-btn" title="다른 제목 추천" aria-label="다른 제목 추천" data-noicon><svg class="die-svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><defs><linearGradient id="dieBevel" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="currentColor" stop-opacity="0.22"/><stop offset="100%" stop-color="currentColor" stop-opacity="0.03"/></linearGradient></defs><rect x="2.75" y="2.75" width="18.5" height="18.5" rx="4.5" fill="url(#dieBevel)" stroke="currentColor" stroke-width="1.65"/><rect x="4.1" y="4.1" width="15.8" height="15.8" rx="3.3" fill="none" stroke="currentColor" stroke-opacity="0.22" stroke-width="0.9"/><g class="die-pips"><circle cx="8" cy="8" r="1.55" fill="currentColor"/><circle cx="16" cy="8" r="1.55" fill="currentColor"/><circle cx="12" cy="12" r="1.55" fill="currentColor"/><circle cx="8" cy="16" r="1.55" fill="currentColor"/><circle cx="16" cy="16" r="1.55" fill="currentColor"/></g></svg></button></span></div>
+          <label class="field mapsel" hidden>맵 <select id="theme"></select></label>
+          <div class="field">최대 인원 <small class="hint touchonly">한 번 탭하면 목록, 두 번 탭 또는 길게 누르면 직접 입력</small>
+            <div class="combo" id="c_max" data-tip="한 번 탭하면 목록, 두 번 탭 또는 길게 누르면 직접 입력">
+              <input id="c_max_txt" inputmode="numeric" readonly role="combobox" aria-expanded="false" aria-controls="c_max_list" aria-label="최대 인원" aria-describedby="c_max_err">
+              <span class="unit">명</span>
+              <div class="spin"><button type="button" data-d="1" aria-label="한 명 늘리기">▲</button><button type="button" data-d="-1" aria-label="한 명 줄이기">▼</button></div>
+              <ul id="c_max_list" role="listbox" hidden></ul>
+            </div>
+            <small id="c_max_err" class="ferr" role="alert" hidden></small>
+            <small class="hint">남는 자리는 게임을 시작할 때 봇이 채워요</small>
+          </div>
+          <label class="switch"><span>🎭 블러핑 허용<small>내 손의 카드를 일부러 지목할 수 있어요</small></span><input type="checkbox" id="c_bluff" checked><i></i></label>
+          <div class="cform-row2">
+            <label class="field">봇 템포 <select id="c_tempo" aria-label="봇 템포"><option value="fast">빠르게</option><option value="normal" selected>보통</option><option value="slow">천천히</option></select><small class="hint">천천히: 봇 차례 사이 여유</small></label>
+            <label class="field">게임 모드 <select id="c_mode" aria-label="게임 모드"><option value="classic" selected>클래식</option><option value="original">후던잇 오리지널 (시험 중)</option></select></label>
+          </div>
+          <div class="row cta">
+            <button type="button" id="c_prevstep" class="ghost">← 맵 선택</button>
+            <button id="c_make" class="loadbtn"><span>방 만들기</span></button>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -127,57 +240,201 @@
   <dialog id="seatmenu"><p id="seatmenu_name"></p><button type="button" data-a="host">👑 방장 넘기기</button><button type="button" data-a="kick" class="danger">🚪 내보내기</button><button type="button" data-a="" class="ghost">취소</button></dialog>
 
   <section id="pickstage" class="screen card" hidden>
-    <div class="pkhead"><h2 id="picktitle">인물 고르기</h2><div class="pickbar"><div id="pbar"><i></i></div><b id="ptime">2:00</b></div></div>
-    <p class="sub" id="pickdesc">이번 판에 맡을 인물을 고르세요. 시간이 지나면 안 고른 사람은 무작위로 정해져요.</p>
-    <div id="picks"></div>
-    <ul id="pickseats"></ul>
+    <div class="pk-grid">
+      <div class="pk-cards-col">
+        <div id="picks"></div>
+      </div>
+      <div class="pk-info-col">
+        <div class="pkhead"><h2 id="picktitle">인물 고르기</h2><div class="pickbar"><div id="pbar"><i></i></div><b id="ptime">2:00</b></div></div>
+        <p class="sub" id="pickdesc">이번 판에 맡을 인물을 고르세요. 시간이 지나면 안 고른 사람은 무작위로 정해져요.</p>
+        <div class="pk-seats-wrap">
+          <div class="pk-seats-hdr">참가자 선택 현황</div>
+          <ul id="pickseats"></ul>
+        </div>
+      </div>
+    </div>
   </section>
 
-  <section id="game" class="screen" hidden>
-    <div id="boardwrap">
-      <div id="pstrip"><ol id="plist" aria-label="참가자"></ol><p id="plast"></p></div>
-      <div id="viewtog" role="group" aria-label="보드 보기"><button data-v="2d">2D</button><button data-v="3d">3D</button><span id="maxmove" hidden></span><button id="reset3d" title="시점 초기화">⟲</button></div>
-      <div id="b2vp"><div id="board"></div></div>
-      <div id="board3d" hidden></div>
-    </div>
-    <aside id="panel">
-      <div id="ocstrip" hidden></div>
-      <div id="status"></div>
-      <div id="cursug" hidden></div>
-      <div id="last"></div>
+  <section id="game" class="screen" data-wtab="memo" data-ntab="memo" data-m3="1" data-split="bal" hidden>
+    <!-- 좌측 로스터·능력 레일 (PC·iPad 13"+ 테이블탑 좌측 / 작은 기기에서는 카드 탭으로 자동 이동) -->
+    <aside id="rail" aria-label="수사 참여자와 능력">
+      <div class="railhead"><b>👥 수사 참여자</b></div>
+      <ol id="roster" aria-label="수사 참여자"></ol>
       <div id="assignbox" hidden></div>
-      <div id="actions">
-        <button data-a="roll" title="꾹 눌렀다 떼면 던집니다 (키보드 R)">🎲 꾹 눌러 던지기</button>
-        <button data-a="passage">🕳️ 비밀 통로</button>
-        <button data-a="suggest">🔎 추리 <kbd>S</kbd></button>
-        <button data-a="end" class="ghost">⏭ 턴 종료</button>
-        <button data-a="accuse" class="danger" title="중앙 사건 파일실에서만">⚖️ 최종 고발 (중앙에서)</button>
-        <div id="mvpad" hidden></div>
-      </div>
       <div id="rolebox" hidden></div>
+      <div id="openrow" hidden><h3>공개 카드 · 봉투에 없음</h3><div class="cards"></div></div>
+    </aside>
+
+    <!-- 중앙/좌측 보드 스테이지 (가림 0% 정사각 격리) -->
+    <div id="boardwrap">
+      <div id="btoolbar">
+        <div id="pstrip"><ol id="plist" aria-label="참가자"></ol><p id="plast"></p></div>
+        <div id="splitctrl" role="group" aria-label="화면 비율">
+          <button type="button" data-sp="focus">보드 집중</button>
+          <button type="button" data-sp="bal" class="on">균형</button>
+          <button type="button" data-sp="wide">50:50 추리</button>
+        </div>
+        <div id="viewtog" role="group" aria-label="보드 보기">
+          <button type="button" data-v="2d">2D</button>
+          <button type="button" data-v="3d">3D</button>
+          <span id="maxmove" hidden></span>
+          <button type="button" id="reset3d" title="시점 초기화" aria-label="시점 초기화">⟲</button>
+          <button type="button" id="notepin" class="on" title="추리 노트 열기/접기 (N)" data-noicon><img class="ico-img" src="/assets/mansion/ico-note.webp?v=20261231" alt=""><span>노트</span></button>
+        </div>
+      </div>
+      <div id="boardstage">
+        <div id="b2vp"><div id="board"></div></div>
+        <div id="board3d" hidden></div>
+      </div>
+    </div>
+
+    <!-- 하단 손패·액션·M3 연속 시트 셸 -->
+    <div id="sheet">
+      <div id="m3grip" role="button" tabindex="0" aria-label="시트 높이 조절">
+        <i class="m3bar" aria-hidden="true"></i>
+        <span class="m3lbl">▲ 추리 노트 · 내 카드 열기</span>
+      </div>
+
+      <div id="cmdbox">
+        <div id="ocstrip" hidden></div>
+        <div id="status"></div>
+        <div id="cursug" hidden></div>
+        <div id="last"></div>
+        <div id="movebar" hidden>
+          <span id="movebadge" aria-live="polite">
+            <svg class="cmd-svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.35" fill="currentColor" stroke="none"/><circle cx="15.5" cy="8.5" r="1.35" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.35" fill="currentColor" stroke="none"/><circle cx="8.5" cy="15.5" r="1.35" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.35" fill="currentColor" stroke="none"/></svg>
+            <b id="movecnt"></b>
+          </span>
+          <div id="destchips" hidden aria-label="바로 갈 수 있는 목적지"></div>
+          <span id="movehint" hidden>칸을 탭해 이동</span>
+          <button type="button" id="mvconfirm" hidden></button>
+          <button type="button" id="dpadtog" class="ghost" hidden data-noicon><svg class="cmd-svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6V3z"/></svg><span>방향키</span></button>
+        </div>
+        <div id="mvpad" hidden></div>
+        <div id="actions">
+          <button data-a="roll" data-noicon title="짧게 누르면 즉시 굴림 · 꾹 누르면 힘 조절 (키보드 R)"><img class="ico-img lg" src="/assets/mansion/ico-dice.webp?v=20261231" alt=""><span>주사위 굴리기</span></button>
+          <button data-a="passage" data-noicon><img class="ico-img" src="/assets/mansion/ico-passage.webp?v=20261231" alt=""><span>비밀 통로</span></button>
+          <button data-a="suggest" data-noicon><img class="ico-img" src="/assets/mansion/ico-magnify.webp?v=20261231" alt=""><span>추리</span> <kbd>S</kbd></button>
+          <button data-a="end" class="ghost">⏭ 턴 종료</button>
+          <button data-a="accuse" class="danger" data-noicon title="중앙 사건 파일실에서만"><img class="ico-img" src="/assets/mansion/ico-accuse.webp?v=20261231" alt=""><span>최종 고발</span></button>
+        </div>
+      </div>
+
+      <div id="wstabs" role="tablist" aria-label="추리 워크스페이스">
+        <button type="button" data-wt="cards">🃏 내 카드 <span id="handcnt"></span></button>
+        <button type="button" data-wt="memo" class="on" data-noicon><img class="ico-img sm" src="/assets/mansion/ico-note.webp?v=20261231" alt=""><span>추리 노트</span></button>
+        <button type="button" data-wt="log">📜 수사 일지</button>
+      </div>
+
       <div id="cardsbox">
-        <div id="openrow" hidden><h3>공개 카드 · 봉투에 없음</h3><div class="cards"></div></div>
-        <h3>내 카드</h3>
+        <div id="cardsmeta"></div>
+        <div class="handhead"><h3>내 카드</h3><span id="handsub"></span></div>
         <div id="hand"></div>
       </div>
-    </aside>
+
+      <!-- 추리 노트 · 수사 일지 통합 워크스페이스 -->
+      <aside id="notepane" aria-label="추리 노트와 수사 일지">
+        <div class="nphead">
+          <div class="dtabs" role="tablist">
+            <button type="button" data-tab="memo" class="on" data-noicon><img class="ico-img sm" src="/assets/mansion/ico-note.webp?v=20261231" alt=""><span>추리 노트</span></button>
+            <button type="button" data-tab="log">📜 수사 일지</button>
+          </div>
+          <select id="automode" aria-label="자동 표시" title="자동 표시 방식">
+            <option value="assist">자동: 추론 도우미</option>
+            <option value="hint">자동: 확실 + 단서(?)</option>
+            <option value="sure">자동: 확실한 것만</option>
+            <option value="off">직접 표시 (수동)</option>
+          </select>
+          <button type="button" id="closememo" class="ghost" aria-label="추리 노트 접기">✕</button>
+        </div>
+
+        <div class="t-memo">
+          <div id="memosum" aria-label="봉투 유력 후보 요약"></div>
+          <div id="logicbar" hidden></div>
+          <div id="memotools">
+            <div id="memofilter" role="group" aria-label="카드 종류 필터">
+              <button type="button" data-mf="all" class="on">전체</button>
+              <button type="button" data-mf="s">인물</button>
+              <button type="button" data-mf="w">도구</button>
+              <button type="button" data-mf="r">장소</button>
+            </div>
+            <button type="button" id="memoviewHint" class="ghost" data-noicon title="설정에서 표형·카드형 변경">표형 · ⚙</button>
+          </div>
+          <div id="cluepop" hidden></div>
+          <div class="memowrap" tabindex="0" role="region" aria-label="추리 노트 표"><table id="memo"></table><div id="memocards" hidden></div></div>
+          <input id="note" maxlength="200" placeholder="자유 메모">
+        </div>
+
+        <div class="t-log">
+          <div id="logtools">
+            <div id="logfilter" role="group" aria-label="수사 일지 필터">
+              <button type="button" data-lf="all" class="on">전체</button>
+              <button type="button" data-lf="sug">추리만</button>
+              <button type="button" data-lf="mine">내 관련</button>
+              <button type="button" data-lf="noref">반박 없음</button>
+              <button type="button" data-lf="byplayer">플레이어별</button>
+            </div>
+          </div>
+          <div id="logprofile" hidden></div>
+          <div id="log"></div>
+        </div>
+      </aside>
+    </div>
   </section>
 </main>
 
-<div id="drawer" hidden>
-  <button id="handle" aria-label="추리 노트 열기/닫기">📒 추리 노트 <kbd>N</kbd></button>
-  <div class="sheet">
-    <i class="grab" aria-hidden="true"></i>
-    <div class="sheethead"><div class="dtabs" role="tablist"><button type="button" data-tab="memo" class="on">📒 추리 노트</button><button type="button" data-tab="log">📜 수사 일지</button></div><button type="button" id="tallmemo" class="ghost" aria-label="크게 보기" title="크게 보기">⤢</button><select id="automode" aria-label="자동 표시" title="자동 표시 방식"><option value="hint">자동: 확실한 것 + 단서(?)</option><option value="sure">자동: 확실한 것만</option><option value="off">직접 표시 (자동 없음)</option></select><button id="closememo" class="ghost" aria-label="추리 노트 닫기">✕</button></div>
-    <p class="hint t-memo">칸: 빈칸 → ✗ → ✓ → ? · 이름 누르면 줄 긋기 · 흐린 ?는 단서(남끼리 보여 준 세 장 중 하나)</p>
-    <div class="memowrap t-memo"><table id="memo"></table></div>
-    <input id="note" class="t-memo" maxlength="200" placeholder="자유 메모">
-    <div class="t-log"><div id="log"></div></div>
-  </div>
-</div>
-
-<div id="dockside"><button type="button" data-tab="memo">📒<span>노트</span></button><button type="button" data-tab="log">📜<span>일지</span></button></div>
 <dialog id="dlg"></dialog>
+
+<dialog id="settingsDlg" class="hy-dlg" closedby="any" aria-labelledby="setTitle">
+  <div class="dlg-hdr">
+    <h2 id="setTitle">게임 설정</h2>
+    <button type="button" id="closeSettings" class="ghost" aria-label="설정 닫기">✕</button>
+  </div>
+  <div class="dlg-body">
+    <div class="opt-group">
+      <div class="opt-title">컬러 테마</div>
+      <div class="opt-grid cols-3" role="radiogroup" aria-label="컬러 테마">
+        <label class="opt-card"><input type="radio" name="set_theme" value="system"><b>시스템</b><small>OS 연동</small></label>
+        <label class="opt-card"><input type="radio" name="set_theme" value="dark"><b>다크</b><small>차콜 · 민트</small></label>
+        <label class="opt-card"><input type="radio" name="set_theme" value="light"><b>라이트</b><small>크림 · 크림슨</small></label>
+      </div>
+    </div>
+
+    <div class="opt-group">
+      <div class="opt-title">추리 노트 보기</div>
+      <div class="opt-grid cols-2" role="radiogroup" aria-label="추리 노트 보기">
+        <label class="opt-card"><input type="radio" name="set_memoview" value="table"><b>표형 (매트릭스)</b><small>한눈에 비교</small></label>
+        <label class="opt-card"><input type="radio" name="set_memoview" value="card"><b>카드형 (닉네임 2단)</b><small>모바일 · 다인전 추천</small></label>
+      </div>
+    </div>
+
+    <div class="opt-group">
+      <div class="opt-title">배경음악 (BGM)</div>
+      <div class="opt-grid cols-3" role="radiogroup" aria-label="배경음악">
+        <label class="opt-card"><input type="radio" name="set_bgm" value="on"><b>기본 BGM</b><small>고딕 저택</small></label>
+        <label class="opt-card"><input type="radio" name="set_bgm" value="candle"><b>One Final Candle</b><small>피아노 · 느와르</small></label>
+        <label class="opt-card"><input type="radio" name="set_bgm" value="off"><b>끄기</b><small>무음</small></label>
+      </div>
+    </div>
+
+    <div class="opt-group">
+      <div class="opt-title">효과음 (SFX)</div>
+      <div class="opt-grid cols-2" role="radiogroup" aria-label="효과음">
+        <label class="opt-card"><input type="radio" name="set_sfx" value="on"><b>켜기</b><small>주사위 · 종소리</small></label>
+        <label class="opt-card"><input type="radio" name="set_sfx" value="off"><b>끄기</b><small>효과음 음소거</small></label>
+      </div>
+    </div>
+
+    <div class="opt-group">
+      <div class="opt-title">주사위 연출</div>
+      <div class="opt-grid cols-2" role="radiogroup" aria-label="주사위 연출">
+        <label class="opt-card"><input type="radio" name="set_dice" value="physics"><b>3D 물리 낙하</b><small>WebGL 라운드 주사위</small></label>
+        <label class="opt-card"><input type="radio" name="set_dice" value="fast"><b>빠른 표시</b><small>즉시 결과 확인</small></label>
+      </div>
+    </div>
+  </div>
+</dialog>
+
 <div id="toast"></div>
 <div id="netbar" role="status" hidden>다시 연결하는 중…</div>
 <div id="reveal" hidden></div>

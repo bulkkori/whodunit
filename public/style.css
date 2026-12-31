@@ -260,7 +260,7 @@ button.sk *{visibility:hidden}
 .k-s .gc-art{background:radial-gradient(circle at 50% 30%,color-mix(in srgb,var(--tone) 60%,#fff) 0%,var(--tone) 40%,color-mix(in srgb,var(--tone) 35%,#120d10) 100%)}
 .k-r .gc-art{background:linear-gradient(#0000,#0006),var(--floor,none) center/160%,radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--tone) 70%,#fff),color-mix(in srgb,var(--tone) 50%,#111))}
 .gc-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 25%}
-.k-w .gc-art img{object-fit:contain;padding:6cqw 8cqw 24cqw;filter:drop-shadow(0 2cqw 2cqw #000a)}
+.k-w .gc-art img{object-fit:contain;object-position:50% 100%;padding:4cqw 2cqw 16cqw;filter:drop-shadow(0 2cqw 2cqw #000a)}
 .gc-ph{font-size:max(16px,40cqw);line-height:1;filter:drop-shadow(0 1.5cqw 1.5cqw #000a)}
 .k-s .gc-ph{width:52cqw;height:52cqw;border-radius:50%;display:grid;place-items:center;font:900 max(12px,28cqw)/1 system-ui,sans-serif;color:#1b1215;background:radial-gradient(circle at 40% 35%,#fff8,#0000 60%),var(--tone);box-shadow:0 0 0 1.5cqw #c9a96e,0 0 0 2.3cqw #0006,0 2cqw 4cqw #0008}
 .gcard.small .gc-band span{display:none}
@@ -269,7 +269,7 @@ button.sk *{visibility:hidden}
     repeating-linear-gradient(45deg,#c9a96e2a 0 1px,#0000 1px 9cqw),repeating-linear-gradient(-45deg,#c9a96e2a 0 1px,#0000 1px 9cqw),
     radial-gradient(ellipse at 50% 45%,#3a2230,#141019 75%);box-shadow:inset 0 0 0 3cqw #141019,inset 0 0 0 4cqw #c9a96e,inset 0 0 0 5.5cqw #141019,inset 0 0 0 6cqw #c9a96e88}
 .cback .cb-emblem{position:absolute;inset:0;display:grid;place-items:center;color:#e3c27e;font:900 max(10px,30cqw)/1 Georgia,serif;text-shadow:0 0 4cqw #c9a96e88,0 1cqw 1cqw #000}
-.k-s .gc-art img{inset:auto;left:-32%;top:2%;width:164%;height:auto;object-fit:initial;filter:drop-shadow(0 1.5cqw 2cqw #0009)}
+.k-s .gc-art img{inset:0;width:100%;height:100%;object-fit:contain;object-position:50% 100%;padding:4cqw 2cqw 16cqw;filter:drop-shadow(0 1.5cqw 2cqw #0009)}
 .tcard:disabled{opacity:.45;cursor:not-allowed;filter:grayscale(.6)}
 .k-s .gc-art:has(img){background:radial-gradient(ellipse at 50% 32%,color-mix(in srgb,var(--tone) 38%,#4a3a34) 0%,color-mix(in srgb,var(--tone) 18%,#221a1c) 55%,#0f0b0d 100%)}
 .logo img{vertical-align:-4px;border-radius:4px}
@@ -399,7 +399,7 @@ body:has(#pickstage:not([hidden])){background:radial-gradient(ellipse 70% 40% at
 #pickstage .pick:nth-child(odd){transform:rotate(-1deg)}
 #pickstage .pick:nth-child(even){transform:rotate(.8deg)}
 #pickstage .pk-art{position:relative;width:100%;aspect-ratio:4/5;overflow:hidden;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 32%,color-mix(in srgb,var(--c) 38%,#4a3a34) 0%,color-mix(in srgb,var(--c) 18%,#221a1c) 55%,#0f0b0d 100%)}
-#pickstage .pk-art img{position:absolute;left:-32%;top:3%;width:164%;height:auto;filter:drop-shadow(0 2px 4px #0009)}
+#pickstage .pk-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:50% 100%;padding-top:6px;filter:drop-shadow(0 2px 4px #0009)}
 #pickstage .pk-art i{width:56%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:var(--c);color:#1b1215;font:800 26px "Nanum Myeongjo",serif;font-style:normal}
 #pickstage .pk-art::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;background:var(--c)}
 #pickstage .pk-name{font:800 14px/1.25 "Nanum Myeongjo",serif;text-align:center;word-break:keep-all}
@@ -1044,7 +1044,7 @@ body:has(#lobby[hidden]) #lineup{display:none} /* 첫 화면에서만 */
 #lineup .lspot.on{opacity:1}
 #mugs{display:flex;flex-direction:column;align-items:center;gap:4px;margin:-2px 0 2px}
 #mugs .mrow{display:flex;gap:6px}
-#mugs i{width:34px;height:34px;border-radius:50%;background-size:250%;background-position:50% 5%;background-color:#2a1d17;box-shadow:0 0 0 1.5px #2a1d1766;filter:grayscale(1) brightness(.75);transition:filter .5s,box-shadow .5s,transform .5s}
+#mugs i{width:34px;height:34px;border-radius:50%;background-size:cover;background-position:50% 24%;background-color:#2a1d17;box-shadow:0 0 0 1.5px #2a1d1766;filter:grayscale(1) brightness(.75);transition:filter .5s,box-shadow .5s,transform .5s}
 #mugs i.lit{filter:none;box-shadow:0 0 0 2.5px #a3272f,0 3px 8px #0005;transform:translateY(-2px)}
 #mugs .mname{margin:0;min-height:1.4em;font:700 12.5px "Nanum Myeongjo",serif;color:var(--ink3)}
 #lobby .lfoot{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;margin-top:-4px}

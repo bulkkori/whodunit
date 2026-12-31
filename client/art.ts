@@ -3,9 +3,8 @@ import * as G from '../shared/game.ts';
 
 export const COLORS = ['#ef6b6b', '#f4b942', '#6cc570', '#5ec8e5', '#b78af0', '#e9e4da', '#f08acb', '#a7b0bb'];
 export const WEAPON_ICON: Record<G.ThemeKey, string[]> = {
-  mansion:  ['🍵', '🏹', '🪞', '💊', '🗿', '🔥', '🍾', '📌'],
-  atlantis: ['🔱', '🪼', '🦪', '🗡️', '🔮', '🐙', '🪸', '🎣'],
-  station:  ['⚡', '💳', '🧫', '🔧', '☣️', '🔓', '☢️', '🦾'],
+  mansion: ['🍵', '🏹', '🪞', '💊', '🗿', '🔥', '🍾', '📌'],
+  station: ['⚡', '🫁', '🥽', '🔧', '☣️', '🔓', '🦯', '🔌'],
 };
 /** 방 바닥 색조(방마다 조금씩 다르게 — 평면도처럼 구분되게) */
 /** 준비된 텍스처 목록(tools/textures.ts가 만드는 public/assets/manifest.json). 없는 것은 지금처럼 단색 */
@@ -19,7 +18,7 @@ export const wallTex = (theme: string, k: number | 'center' | 'hall') => texUrl(
 function texUrl(theme: string, kind: 'floor' | 'wall', k: number | 'center' | 'hall') {
   return asset(theme, `${kind}-${typeof k === 'number' ? 'r' + k : k}`);
 }
-const ASSET_VER = '20261231';
+const ASSET_VER = '20261231b';
 export const asset = (theme: string, name: string) => (TEX[theme]?.includes(name) ? `/assets/${theme}/${name}.webp?v=${ASSET_VER}` : null);
 export const TEX_CELLS = 3;
 export const ROOM_TINTS = ['#8a5a44', '#4f6b8a', '#6b7a4a', '#7a4f6b', '#8a7a44', '#4a7a73', '#80604a', '#5a5a8a', '#8a4f4f', '#4f7a55', '#76648a'];

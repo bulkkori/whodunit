@@ -207,8 +207,7 @@ addEventListener('pointerdown', e => { if (!(e.target as HTMLElement).closest('#
 
 const THEME_STORY: Record<G.ThemeKey, string> = {
   mansion: '폭풍우가 몰아치는 외딴 저택. 9개의 밀실과 대각선 비밀 통로 2쌍, 보너스칸 10곳에서 얻는 능력 카드로 사건 봉투 속 진실을 밝혀내세요.',
-  atlantis: '깊은 바닷속 가라앉은 신전. 산호 회랑과 수중 통로가 교차하는 미스터리 무대입니다.',
-  station: '외부와 단절된 궤도 연구 기지. 해치와 에어록 사이에서 범인을 추적합니다.',
+  station: '태양 폭풍으로 통신이 두절된 심우주 궤도 기지. 9개의 모듈과 이중 에어록 통로, 보너스칸 10곳의 능력 카드로 범인을 추적하세요.',
 };
 function syncStageTog() {
   const st = $('#c_stage'), btn = $('#c_stage_tog');
@@ -276,7 +275,7 @@ $('#c_next').onclick = () => setCreateStep(2);
 $('#c_prevstep').onclick = () => setCreateStep(1);
 $('#c_edit_map').onclick = () => setCreateStep(1);
 // 맵 카드(넓은 화면): 셀렉트와 같은 값을 쓴다
-const THEME_DESC: Record<G.ThemeKey, string> = { mansion: '촛불 아래 고딕 미스터리', atlantis: '가라앉은 신전의 비밀', station: '고립된 궤도 연구 기지' };
+const THEME_DESC: Record<G.ThemeKey, string> = { mansion: '촛불 아래 고딕 미스터리', station: '고립된 궤도 연구 기지' };
 for (const [k, t] of Object.entries(G.THEMES) as [G.ThemeKey, G.Theme][]) {
   const b = el('button', 'tcard'); b.type = 'button'; b.dataset.k = k; b.setAttribute('role', 'radio');
   b.append(el('i', '', t.icon), el('b', '', t.name), el('small', '', THEME_DESC[k]));
@@ -2368,7 +2367,7 @@ function initLobbyShowcase() {
   const showSuspect = (idx: number, instant = false) => {
     active = ((idx % VN_CAST.length) + VN_CAST.length) % VN_CAST.length;
     const c = VN_CAST[active];
-    const sUrl = asset('mansion', 's' + active) ?? `/assets/mansion/s${active}.webp?v=20261231`;
+    const sUrl = asset('mansion', 's' + active) ?? `/assets/mansion/s${active}.webp?v=20261231b`;
     const rUrl = asset('mansion', 'r' + c.room) ?? `/assets/mansion/r${c.room}.webp?v=20261231`;
     dots.forEach((d, i) => { d.classList.toggle('on', i === active); d.setAttribute('aria-selected', String(i === active)); });
     bgStage.style.backgroundImage = `url('${rUrl}')`;
@@ -2387,7 +2386,7 @@ function initLobbyShowcase() {
   VN_CAST.forEach((_, idx) => {
     const b = el('button', 'vn-dot'); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('data-noicon', '');
     b.title = T.s[idx]; b.setAttribute('aria-label', T.s[idx]);
-    const im = new Image(); im.src = asset('mansion', 's' + idx) ?? `/assets/mansion/s${idx}.webp?v=20261231`; im.alt = '';
+    const im = new Image(); im.src = asset('mansion', 's' + idx) ?? `/assets/mansion/s${idx}.webp?v=20261231b`; im.alt = '';
     b.append(im);
     b.onmouseenter = () => { paused = true; if (active !== idx) showSuspect(idx); };
     b.onclick = () => { paused = true; showSuspect(idx); };

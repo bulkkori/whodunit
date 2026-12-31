@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const [src, theme] = process.argv.slice(2).filter(a => !a.startsWith('--'));
-const THEMES = ['mansion', 'atlantis', 'station'];
-if (!src || !THEMES.includes(theme)) { console.error('사용: node tools/textures.ts <원본 폴더> <mansion|atlantis|station> [--watch]'); process.exit(1); }
+const THEMES = ['mansion', 'station'];
+if (!src || !THEMES.includes(theme)) { console.error('사용: node tools/textures.ts <원본 폴더> <mansion|station> [--watch]'); process.exit(1); }
 const out = join(root, 'public/assets', theme);
 
 /** 원본 폴더(하위 폴더 포함)의 모든 텍스처를 변환하고 목록 갱신 */

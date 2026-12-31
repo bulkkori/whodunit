@@ -196,6 +196,56 @@
   :root { --target-size: 44px; }
 }
 
+/* 우주 정거장(station) 팔레트 A: 심우주 슬레이트 · 아이스 시안 + 앰버 경보 (다크/라이트) */
+body[data-gtheme="station"] {
+  --nn-bg: #151b26;
+  --nn-bg-grad: radial-gradient(circle at 42% 38%, #202b3b 0%, #151b26 68%, #0f141d 100%);
+  --nn-grid: rgba(126, 200, 242, 0.06);
+  --nn-surface: #19212e;
+  --nn-surface-2: #222d3e;
+  --nn-glass: rgba(25, 33, 46, 0.86);
+  --nn-glass-bd: rgba(126, 200, 242, 0.3);
+  --nn-noir-bd: #d4e8f8;
+  --nn-ink: #eaf3fb;
+  --nn-sub: #95abc2;
+  --nn-accent: #4c9ed4;
+  --nn-accent-bright: #7ec8f2;
+  --nn-accent-soft: rgba(126, 200, 242, 0.16);
+  --nn-accent-glow: rgba(126, 200, 242, 0.25);
+  --nn-cta: #3b86b8;
+  --nn-cta-hover: #2d6b96;
+  --nn-cta-frame: #d4e8f8;
+  --nn-border: rgba(212, 232, 248, 0.14);
+  --nn-border-strong: rgba(126, 200, 242, 0.32);
+  --nn-board-frame: rgba(126, 200, 242, 0.34);
+  --nn-board-bg: #111824;
+  --can: #7ec8f2;
+}
+:root[data-theme="light"] body[data-gtheme="station"] {
+  --nn-bg: #edf2f8;
+  --nn-bg-grad: radial-gradient(circle at 42% 38%, #f8fafd 0%, #edf2f8 68%, #e2e9f2 100%);
+  --nn-grid: rgba(45, 116, 168, 0.055);
+  --nn-surface: #f7faff;
+  --nn-surface-2: #e9eff7;
+  --nn-glass: rgba(247, 250, 255, 0.9);
+  --nn-glass-bd: rgba(31, 52, 77, 0.18);
+  --nn-noir-bd: #2a3e54;
+  --nn-ink: #1e2d3f;
+  --nn-sub: #60748a;
+  --nn-accent: #2d74a8;
+  --nn-accent-bright: #256494;
+  --nn-accent-soft: rgba(45, 116, 168, 0.12);
+  --nn-accent-glow: rgba(45, 116, 168, 0.22);
+  --nn-cta: #2d74a8;
+  --nn-cta-hover: #225b86;
+  --nn-cta-frame: #25384d;
+  --nn-border: rgba(31, 52, 77, 0.13);
+  --nn-border-strong: rgba(31, 52, 77, 0.24);
+  --nn-board-frame: rgba(31, 52, 77, 0.28);
+  --nn-board-bg: #dce5f0;
+  --can: #2d74a8;
+}
+
 /* 전 화면 마루부리(MaruBuri) 글꼴 적용 */
 body,
 #lobby h1, #lobby .stamp, #lobby #create, #lobby .field.blank, #mugs .mname,
@@ -652,8 +702,8 @@ body:not(:has(#game:not([hidden]))) {
 #createbox .cside-lbl { display: none; }
 #createbox .themecards {
   display: grid !important;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-  gap: 7px !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 8px !important;
   flex: none;
 }
 #createbox .tcard {

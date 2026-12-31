@@ -10,9 +10,8 @@ import { land } from './sound.ts';
 
 interface Palette { bg: number; base: number; hall: number; door: number; room: number; wall: number; center: number; label: string }
 const PAL: Record<G.ThemeKey, Palette> = {
-  mansion:  { bg: 0x17131a, base: 0x231a1f, hall: 0x3a2f2a, door: 0x8a6a48, room: 0x5a3440, wall: 0xc9b38a, center: 0x7a4a2e, label: '#f3e3c4' },
-  atlantis: { bg: 0x0d1a20, base: 0x0f2229, hall: 0x1d3c45, door: 0x3f8f8a, room: 0x1f5562, wall: 0x9fe0d6, center: 0x2f6f80, label: '#d9fbf6' },
-  station:  { bg: 0x12141b, base: 0x161b25, hall: 0x2a3140, door: 0x5a7bb0, room: 0x2f3d5c, wall: 0xb8c6e0, center: 0x4a5a80, label: '#e6eeff' },
+  mansion: { bg: 0x17131a, base: 0x231a1f, hall: 0x3a2f2a, door: 0x8a6a48, room: 0x5a3440, wall: 0xc9b38a, center: 0x7a4a2e, label: '#f3e3c4' },
+  station: { bg: 0x0f141d, base: 0x151b26, hall: 0x233043, door: 0xe8a856, room: 0x2b3a52, wall: 0x9db8d4, center: 0x493824, label: '#eaf3fb' },
 };
 const CAN = 0xd9b24a, BONUS = 0x9a7428;
 const mat = (c: number, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, ...o });

@@ -57,7 +57,7 @@ test('서버 검증: 먼 칸 이동·방 밖 추론·남의 턴 거부', () => {
 });
 
 test('추론: 지목된 용의자 소환, 시계방향 첫 보유자가 반박', () => {
-  const g = G.newGame('atlantis', seats(4), 11);
+  const g = G.newGame('station', seats(4), 11);
   const target = g.players[2];
   g.players[0].pos = G.roomPos(0); g.players[0].canSuggest = true;
   // 1번은 패가 없고 2,3번이 지목 카드를 가지게 만든다
@@ -127,7 +127,7 @@ test('봇끼리 3~6인 각 100판: 200턴 안에 끝나고 대부분 정답', ()
   for (const c of [3, 4, 5, 6, 7, 8]) {
     let solved = 0;
     for (let seed = 1; seed <= 100; seed++) {
-      const g = G.newGame((['mansion', 'atlantis', 'station'] as const)[seed % 3], seats(c), seed), r = G.rng(seed * 31);
+      const g = G.newGame((['mansion', 'station'] as const)[seed % 2], seats(c), seed), r = G.rng(seed * 31);
       let steps = 0;
       while (g.phase !== 'over') {
         const err = G.act(g, G.actor(g), G.botAction(g, r), r);
@@ -146,7 +146,7 @@ test('후던잇 오리지널 봇끼리 3~8인 각 100판: 오류 없이 끝나�
   for (const c of [3, 4, 5, 6, 7, 8]) {
     let solved = 0, dragged = 0;
     for (let seed = 1; seed <= 100; seed++) {
-      const g = G.newGame((['mansion', 'atlantis', 'station'] as const)[seed % 3], seats(c), seed, opts), r = G.rng(seed * 31);
+      const g = G.newGame((['mansion', 'station'] as const)[seed % 2], seats(c), seed, opts), r = G.rng(seed * 31);
       let steps = 0;
       while (g.phase !== 'over') {
         const before = g.players.map(p => p.pos), err = G.act(g, G.actor(g), G.botAction(g, r), r);

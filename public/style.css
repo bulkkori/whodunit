@@ -1,6 +1,5 @@
 /* 후더닛 스타일 — 앞: 기본 규칙(화면 순서대로), 뒤: 조건별(미디어쿼리) 규칙은 같은 조건마다 한 블록. 새 규칙은 해당 블록 안에 넣고, 끝에 덧붙이지 않기 */
-body[data-gtheme=atlantis]{--wall:#4f8a85;--bg:#0d1a20;--panel:#13252d;--line:#24414c;--hall:#16303a;--door:#2f5a5a;--room:#1d4450;--accent:#5fd0c8;--sub:#8fb4bd}
-body[data-gtheme=station]{--wall:#7b88a3;--bg:#12141b;--panel:#1a1e28;--line:#2c3344;--hall:#20252f;--door:#3c4660;--room:#28324a;--accent:#7aa7ff;--sub:#98a2b8}
+body[data-gtheme=station]{--wall:#9db8d4;--bg:#151b26;--panel:#19212e;--line:#2d3d54;--hall:#233043;--door:#e8a856;--room:#2b3a52;--accent:#7ec8f2;--sub:#95abc2}
 *{box-sizing:border-box}
 button,input,select{font:inherit;color:inherit}
 button:disabled{opacity:.35;cursor:default}
